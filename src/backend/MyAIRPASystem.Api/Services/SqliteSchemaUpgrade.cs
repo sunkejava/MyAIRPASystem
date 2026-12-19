@@ -14,6 +14,8 @@ public static class SqliteSchemaUpgrade
         await AddColumnIfMissing(db, "MaxAttempts", "INTEGER NOT NULL DEFAULT 3", cancellationToken);
         await AddColumnIfMissing(db, "NextAttemptAt", "TEXT NULL", cancellationToken);
         await AddColumnIfMissing(db, "LeaseExpiresAt", "TEXT NULL", cancellationToken);
+        await AddColumnIfMissing(db, "CreatedByUserId", "TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'", cancellationToken);
+        await AddColumnIfMissing(db, "RequiresApproval", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
     }
 
     private static async Task AddColumnIfMissing(AppDbContext db, string column, string definition, CancellationToken ct)
@@ -32,6 +34,8 @@ public static class SqliteSchemaUpgrade
             ("MaxAttempts", "INTEGER NOT NULL DEFAULT 3") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"MaxAttempts\" INTEGER NOT NULL DEFAULT 3",
             ("NextAttemptAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"NextAttemptAt\" TEXT NULL",
             ("LeaseExpiresAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"LeaseExpiresAt\" TEXT NULL",
+            ("CreatedByUserId", "TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"CreatedByUserId\" TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'",
+            ("RequiresApproval", "INTEGER NOT NULL DEFAULT 0") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"RequiresApproval\" INTEGER NOT NULL DEFAULT 0",
             _ => throw new InvalidOperationException($"Unsupported SQLite schema upgrade column: {column}")
         };
         await db.Database.ExecuteSqlRawAsync(statement, ct);
