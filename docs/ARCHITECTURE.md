@@ -26,3 +26,17 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 - 浏览器上下文按租户隔离，任务完成销毁临时会话。
 - 所有外部操作保留 TraceId、截图引用、请求摘要和结果摘要。
 - 下载文件进行类型/大小/恶意内容检查，并按租户隔离存储。
+
+
+## 已落地的认证挑战与审批边界
+- AuthChallenge 按租户、企业、系统和可选任务关联，支持等待人工处理、解决、取消和过期。
+- 人工解决接口只接受确认标志，不接收 OTP、密码、PIN、证书私钥或验证码内容；实际登录状态仍必须由执行器二次验证。
+- TaskApproval 将任务置于 AwaitingApproval；只有 Owner/Admin 明确批准后才重新进入 Queued，拒绝则进入 Failed。
+- CredentialReference 仅保存 Vault URI/引用元数据；凭据明文不进入数据库、日志或模型上下文。
+
+## 可插拔 Provider 契约
+- IAgentModelProvider：统一模型请求/响应接口。
+- ISpeechToTextProvider / ITextToSpeechProvider：流式语音输入和语音输出接口。
+- IAuthenticationChallengeProvider：短信、邮件、扫码、UKey/CA 等挑战处理器扩展点。
+- IBrowserSessionExecutor：Observe / Act / Verify 浏览器执行器扩展点。
+这些接口是扩展契约，不代表供应商已连接或真实执行器已实现。
