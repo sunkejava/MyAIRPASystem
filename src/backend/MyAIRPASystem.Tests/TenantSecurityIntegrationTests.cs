@@ -169,7 +169,7 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
-    public async Task AuthenticationChallengeCanBeResolvedWithoutSendingOtpToApi()
+    public async Task UKeyAuthenticationChallengeCanBeResolvedWithoutSendingPinToApi()
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
@@ -209,8 +209,8 @@ public sealed class TenantSecurityIntegrationTests
         {
             Content = JsonContent.Create(new
             {
-                companyId, systemId, taskId, type = "SmsOtp",
-                displayMessage = "请在目标系统完成短信验证",
+                companyId, systemId, taskId, type = "UKey",
+                displayMessage = "请插入 UKey 并在系统原生窗口完成 PIN 验证",
                 providerKey = "manual", expiresInMinutes = 10
             })
         };
