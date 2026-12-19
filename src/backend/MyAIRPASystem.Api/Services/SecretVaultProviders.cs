@@ -12,7 +12,7 @@ public sealed class SecretValue : IDisposable
 {
     private char[]? _characters;
     public SecretValue(char[] characters) => _characters = characters;
-    public ReadOnlyMemory<char> Value => _characters ?? ReadOnlyMemory<char>.Empty;
+    public ReadOnlyMemory<char> Value => _characters is null ? ReadOnlyMemory<char>.Empty : new ReadOnlyMemory<char>(_characters);
     public override string ToString() => "[REDACTED]";
     public void Dispose()
     {
