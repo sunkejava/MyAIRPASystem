@@ -103,4 +103,16 @@ public sealed class AutomationAdapterTests
         Assert.Equal("openai-compatible-speech", provider.Key);
     }
 
+    [Fact]
+    public async Task UnsupportedSmartCardProviderDoesNotPretendToSign()
+    {
+        var provider = new UnsupportedSmartCardCertificateProvider();
+
+        Assert.False(provider.IsSupported);
+        await Assert.ThrowsAsync<PlatformNotSupportedException>(() =>
+            provider.ListCertificatesAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<PlatformNotSupportedException>(() =>
+            provider.SignChallengeAsync("thumbprint", new byte[] { 1, 2, 3 }, CancellationToken.None));
+    }
+
 }
