@@ -194,7 +194,7 @@ Owner/Admin 可调用 `PUT /api/v1/systems/{systemId}/configuration` 为企业�
 
 ## Refresh Token 安全机制
 
-注册和登录返回短期 Access Token 与不透明 Refresh Token。Refresh Token 仅以 SHA-256 哈希保存，刷新时单次轮换；检测到旧 Token 重放会撤销该用户所有仍有效的 Refresh Token。登录态退出接口为 POST /api/v1/auth/logout（需要 Bearer Access Token）。Access JWT 在自身有效期内不会因 Refresh Token 撤销而即时失效，请在生产环境配置较短的 Jwt:ExpiresMinutes，并通过 HTTPS 传输和安全保存 Refresh Token。
+注册和登录返回短期 Access Token 与不透明 Refresh Token。Refresh Token 仅以 SHA-256 哈希保存，刷新时单次轮换；检测到旧 Token 重放会撤销该用户所有仍有效的 Refresh Token。退出接口 POST /api/v1/auth/logout 只需提交当前 Refresh Token，因此即使 Access JWT 已过期也能撤销会话。Access JWT 在自身有效期内不会因 Refresh Token 撤销而即时失效，请在生产环境配置较短的 Jwt:ExpiresMinutes，并通过 HTTPS 传输和安全保存 Refresh Token。
 
 
 Refresh Token 默认有效期为 30 天，可通过 RefreshToken:ExpiresDays 配置（服务端限制为 1–90 天）。每次刷新会轮换当前会话族的 Token；旧 Token 被重放时只撤销该会话族，不影响同一用户的其他设备会话。所有 Refresh Token 生命周期事件均写入审计日志，日志不记录 Token 原文。
