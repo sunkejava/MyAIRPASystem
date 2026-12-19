@@ -14,6 +14,9 @@
 - [x] Owner/Admin/Operator/Viewer role gates and tenant user provisioning
 - [x] Initial login/register UI and authenticated API client
 - [x] Audit event entity and login/user-provisioning audit records
+- [x] Manual authentication challenge lifecycle (expiry, resolve, cancel) with audit records
+- [x] Task approval request/decision lifecycle; approval is required before a queued task resumes
+- [x] Vault credential references store metadata/URI references only, never secret values
 - [ ] Complete audit coverage for all sensitive mutations and immutable audit policy
 - [ ] Formal EF Core migrations and upgrade tests (current SQLite compatibility DDL is an interim bridge)
 - [ ] Integration tests for cross-tenant access, role enforcement, login and registration
@@ -27,22 +30,26 @@
 - [x] Adapter SDK contract, capability registry and adapter discovery API
 - [x] Explicit opt-in dry-run adapter (no external side effects)
 - [ ] Signed adapter manifest, versioning and isolation
+- [x] Browser session Observe/Act/Verify executor contract
 - [ ] Playwright browser executor and Windows UIA worker
 - [ ] Observe / Plan / Act / Verify orchestration
 - [ ] Screenshots, downloads, trace and replay
 
 ## P3 — Authentication orchestration (planned)
 - [ ] Auth challenge state machine and expiry policy
-- [ ] SMS/email/manual handoff provider contracts
+- [x] SMS/email/manual handoff provider contracts and persisted manual challenge lifecycle
 - [ ] QR and image/slider challenge provider contracts
-- [ ] UKey, smart card and certificate adapter contracts
+- [x] UKey, smart card and certificate adapter contract surface
 - [ ] Secret vault integration and credential references
 
 ## P4 — Voice and agent (planned)
-- [ ] Streaming speech-to-text provider
-- [ ] Text-to-speech response provider
+- [x] Streaming speech-to-text provider contract
+- [ ] Streaming speech-to-text provider implementation
+- [x] Text-to-speech provider contract
+- [ ] Text-to-speech provider implementation
 - [ ] Intent extraction and structured task plan
 - [ ] Approval gates and SignalR progress
+- [x] Agent model provider contract
 - [ ] Model/provider routing and local model support
 
 ## P5 — Enterprise integrations (planned)
@@ -61,6 +68,7 @@
 ## P7 — Enterprise readiness (planned)
 - [ ] PostgreSQL/MySQL providers and formal migration strategy
 - [ ] Observability, metrics and distributed tracing
-- [ ] Tenant isolation/security regression suite
+- [ ] Tenant isolation/security regression suite (beyond adapter unit coverage)
 - [ ] Deployment, backup, restore, upgrade and operations docs
-- [ ] CI build/test gates and release process
+- [x] CI build gate and backend unit-test stage
+- [ ] Release process and deployment automation
