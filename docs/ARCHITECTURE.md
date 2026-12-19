@@ -46,3 +46,11 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 - Agent:BaseUrl 只允许 HTTPS 或本机回环 HTTP；API Key 通过环境变量 Agent__ApiKey 注入。
 - POST /api/v1/agent/plan 只生成结构化计划，不调用工具、不登录系统、不提交数据；模型输出始终是不可信计划，执行前仍需策略校验和审批。
 - 模型请求仅包含用户任务描述、企业/系统标识，不包含密码、OTP、PIN、私钥或 Vault 凭据内容。
+
+## Playwright 执行边界
+- Playwright 仅在 Browser:EnablePlaywright=true 且 Browser:AllowedHosts 非空时注册。
+- 浏览器 Context 按 TenantId + TaskId 隔离；每次请求均通过精确 host allowlist，拒绝不在白名单的跳转和子资源。
+- 普通 fill 禁止 password、PIN、OTP、验证码、secret、token、certificate 等敏感字段；这些认证必须由独立认证提供方或人工接管。
+- submit、显式高风险动作和检测到的 submit 按钮必须有任务审批记录；审批通过后执行上下文才会带 Approved=true。
+- 任务结束时关闭 Browser Context；截图以租户/任务路径保存在 artifacts 目录。
+- 适配器接受 JSON actions 计划；模型生成的计划仍是不可信数据，不能绕过 allowlist、字段检查或审批。
