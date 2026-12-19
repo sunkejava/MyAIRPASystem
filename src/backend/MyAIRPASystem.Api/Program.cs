@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -28,10 +30,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
 });
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth-login", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("auth-register", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+});
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"]).AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
@@ -77,8 +90,6 @@ auth.MapPost("/register", async (RegisterRequest request, AppDbContext db, IPass
         return Results.BadRequest(new { message = "租户名称、邮箱必填，密码至少 12 位" });
     var email = request.Email.Trim().ToUpperInvariant();
     if (await db.Users.AnyAsync(x => x.NormalizedEmail == email, ct)) return Results.Conflict(new { message = "邮箱已注册" });
-    // Only the first account can self-register. Later users must be provisioned by an administrator.
-    if (await db.Users.AnyAsync(ct)) return Results.Forbid();
     var tenant = new Tenant { Name = request.TenantName.Trim(), Code = Guid.NewGuid().ToString("N")[..10] };
     var user = new AppUser { TenantId = tenant.Id, Email = request.Email.Trim(), NormalizedEmail = email,
         PasswordHash = passwords.Hash(request.Password), DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? request.Email.Trim() : request.DisplayName.Trim(), Role = "Owner" };
@@ -86,7 +97,7 @@ auth.MapPost("/register", async (RegisterRequest request, AppDbContext db, IPass
     db.AuditEvents.Add(new AuditEvent { TenantId = tenant.Id, ActorUserId = user.Id, Action = "auth.register", ResourceType = "Tenant", ResourceId = tenant.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
     await db.SaveChangesAsync(ct);
     return Results.Ok(tokens.Create(user));
-});
+}).RequireRateLimiting("auth-register");
 auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, HttpContext http, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password)) return Results.BadRequest(new { message = "邮箱和密码不能为空" });
@@ -97,7 +108,7 @@ auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordSe
     db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.login", ResourceType = "User", ResourceId = user.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
     await db.SaveChangesAsync(ct);
     return Results.Ok(tokens.Create(user));
-});
+}).RequireRateLimiting("auth-login");
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { userId = user.FindFirstValue(ClaimTypes.NameIdentifier), tenantId = user.FindFirstValue("tenant_id"), email = user.FindFirstValue(ClaimTypes.Email), role = user.FindFirstValue(ClaimTypes.Role) }));
