@@ -1,0 +1,54 @@
+# Execution Log — MyAIRPASystem
+
+Last updated: 2026-12-19 (Asia/Shanghai)
+Repository: https://github.com/sunkejava/MyAIRPASystem
+Branch: main
+
+## Latest repository state
+
+- Latest verified commit: 739787ee07d050891b0369b973b685d560347084
+- Last known green baseline before this work: commit 2724a1a55685e13113eb6c52878b1f5d81c74a7f, CI run #247 (30 backend tests, Linux/Windows builds, frontend build, Docker/Compose checks and SQLite backup tests).
+- CI for subsequent changes: runs #253, #263 and #272/#276 failed before reaching current main because their checked-out commits contained a malformed SQLite schema-upgrade table list and/or unescaped raw-SQL JSON braces. The source fixes are now committed as c70ce0de628337e491cfb09f43f306ddce6af1ec, 3921358d3c0a3ca075fcf1e1de39c28206cb2fca and 06f31e2b7594d2c6315f3d4503424090d142a624. A green CI run for the corrected current main has not yet been observed. Do not treat current changes as CI-verified until a run checks out a commit at or after 739787ee07d050891b0369b973b685d560347084.
+
+## Implemented in this work (verification pending)
+
+### P1 — Authentication/session security
+- Persisted opaque refresh tokens; only SHA-256 token hashes are stored.
+- Single-use refresh rotation, independent session-family identifiers, replay detection and family-scoped revocation.
+- Refresh-token issuance, rotation, replay and revocation audit events; no raw refresh token is written to audit logs.
+- Refresh endpoint and logout-by-refresh-token endpoint (logout works after the access JWT expires).
+- Frontend sessionStorage persistence, automatic refresh/retry on HTTP 401 and refresh-token revocation on logout.
+- Remaining: production secret manager integration, immediate Access JWT revocation, secure HttpOnly cookie option/CSRF policy, security review and broader auth tests.
+
+### P2 — Runtime reliability
+- Tenant-scoped task cancellation endpoint.
+- Persisted cancellation request timestamp and additive SQLite upgrade.
+- Worker polls cancellation state and passes a task-scoped CancellationToken to adapters.
+- Worker renews the five-minute lease every 30 seconds during long-running execution.
+- Worker rechecks cancellation at the adapter-completion boundary.
+- Remaining: integration test of a genuinely running cancellable adapter, distributed lease/claim tests, durable checkpoints, artifact lifecycle and deterministic replay.
+
+### P5 — Adapter configuration
+- Tenant/company/system scoped JSON configuration, secret-key rejection and ownership validation for credential-reference IDs.
+- Configuration is passed into adapter execution context.
+- Remaining: provider-backed Vault resolution, schema allowlists/versioning, signed adapter manifests and actual business-system adapters.
+
+### P7 — Operations
+- SQLite online backup, integrity verification, guarded restore, retention and runbook are present.
+- Remaining: restore drills, off-host artifact backup, production TLS, release automation and PostgreSQL migration.
+
+## Exact next actions
+
+1. Trigger/observe CI against current main. Inspect every failing job log. Fix all compile, test, Docker, Windows and frontend failures before advancing.
+2. Add integration coverage for refresh rotation/replay/logout, cross-device isolation, task cancellation and legacy SQLite upgrades.
+3. Complete P1: secure production signing-key provider, access-token revocation strategy, account/session management and tenant-isolation regression matrix.
+4. Complete P2: multi-worker lease renewal/atomic claim hardening, execution checkpoints, artifacts and replay.
+5. Continue P3–P7 according to docs/ROADMAP.md. Never mark an item done on interface-only work.
+6. Update this file after every substantial verified delivery with commit SHA, CI run and the next action.
+
+## Safety constraints
+
+- Do not log or return secret values; only pass Vault reference IDs/URIs through approved interfaces.
+- Do not bypass CAPTCHA, MFA, UKey PIN prompts or human verification.
+- Never submit real social-insurance, medical-insurance, housing-fund or other external filings without explicit task-level human approval.
+- Use dry-run by default for external systems.
