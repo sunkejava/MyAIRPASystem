@@ -86,7 +86,7 @@
 - [x] System/adapter management UI
 - [x] Approval and authentication challenge center; task retry/cancel/approval controls
 - [ ] Full task detail and live human handoff screens
-- [ ] Audit, user/role and authentication challenge management UI
+- [x] Initial audit, user listing/creation and authentication challenge management UI (CI Run #456 passed; user role/enable editing and advanced audit filters remain open)
 - [x] Browser microphone capture, transcription-to-task input and TTS playback controls
 - [x] Tenant-scoped SignalR task status push and frontend reconnect handling
 - [ ] Streaming partial transcription UI
