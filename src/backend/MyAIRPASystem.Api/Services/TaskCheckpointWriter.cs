@@ -42,3 +42,25 @@ public static class TaskCheckpointWriter
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 }
+
+
+/// <summary>
+/// Worker-scoped checkpoint sink. It resolves the task within the supplied tenant and delegates
+/// to the atomic metadata-only writer; raw payloads are hashed and never stored.
+/// </summary>
+public sealed class DatabaseExecutionCheckpointSink(AppDbContext db) : IExecutionCheckpointSink
+{
+    public async Task AppendAsync(
+        Guid tenantId,
+        Guid taskId,
+        string stage,
+        string status,
+        string? payload,
+        CancellationToken cancellationToken)
+    {
+        var task = await db.AutomationTasks.SingleOrDefaultAsync(
+            x => x.Id == taskId && x.TenantId == tenantId, cancellationToken);
+        if (task is null) return;
+        await TaskCheckpointWriter.AppendAsync(db, task, stage, status, payload, cancellationToken);
+    }
+}
