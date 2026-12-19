@@ -159,7 +159,7 @@ public sealed class PlaywrightBrowserSessionExecutor : IBrowserSessionExecutor, 
     }
 
     private static async Task<string> GetElementMetadataAsync(ILocator locator) =>
-        await locator.EvaluateAsync<string>("el => ['tag=' + el.tagName, 'type=' + (el.getAttribute('type') || ''), 'name=' + (el.getAttribute('name') || ''), 'autocomplete=' + (el.getAttribute('autocomplete') || ''), 'aria=' + (el.getAttribute('aria-label') || ''), 'id=' + (el.id || ''), 'role=' + (el.getAttribute('role') || ''), 'text=' + ((el.innerText || '').slice(0, 120))].join(' ')");
+        await locator.EvaluateAsync<string>("el => ['tag=' + el.tagName, 'type=' + (el.getAttribute('type') || ''), 'name=' + (el.getAttribute('name') || ''), 'autocomplete=' + (el.getAttribute('autocomplete') || ''), 'aria=' + (el.getAttribute('aria-label') || ''), 'id=' + (el.id || ''), 'value=' + (el.getAttribute('value') || ''), 'role=' + (el.getAttribute('role') || ''), 'text=' + ((el.innerText || '').slice(0, 120))].join(' ')");
 
     private async Task<string?> CaptureScreenshotAsync(Guid tenantId, Guid taskId, IPage page, CancellationToken ct)
     {
