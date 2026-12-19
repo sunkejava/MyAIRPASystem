@@ -26,7 +26,7 @@
 - [ ] Formal EF Core migration history and PostgreSQL/MySQL provider migrations
 - [x] Integration tests for tenant isolation, cross-tenant system creation, role enforcement, registration and login
 - [x] Login/register IP rate limiting
-- [x] Hashed opaque refresh tokens, single-use rotation, per-session-family replay revocation, logout and immediate Access JWT revocation by jti
+- [x] Hashed opaque refresh tokens, single-use rotation, per-session-family replay revocation, logout and immediate Access JWT revocation by jti + session-family `sid`; access tokens are also rejected when the tenant user is disabled or their role changes, and role/disable changes revoke all active refresh-token families
 - [x] Authenticated session inventory and per-session-family revocation (API + cross-user/session-isolation integration tests; CI Run #445 passed; access JWTs carry a session-family claim and are rejected immediately after family revocation, verified by CI Run #474; legacy pre-deployment JWTs without the claim remain valid only until expiry)
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 - [x] Mounted-secret JWT signing key source, minimum-strength validation and overlapping key-id rotation/verification
