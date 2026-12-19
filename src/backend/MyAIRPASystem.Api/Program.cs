@@ -93,7 +93,7 @@ auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordSe
     var email = request.Email.Trim().ToUpperInvariant();
     var user = await db.Users.SingleOrDefaultAsync(x => x.NormalizedEmail == email && x.Enabled, ct);
     if (user is null || !passwords.Verify(request.Password, user.PasswordHash)) return Results.Unauthorized();
-    user.LastLoginAt = DateTimeOffset.UtcNow;
+    user.LastLoginAt = DateTime.UtcNow;
     db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.login", ResourceType = "User", ResourceId = user.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
     await db.SaveChangesAsync(ct);
     return Results.Ok(tokens.Create(user));
@@ -162,7 +162,7 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 app.Run();
 
-public sealed record UserSummary(Guid Id, string Email, string DisplayName, string Role, bool Enabled, DateTimeOffset CreatedAt);
+public sealed record UserSummary(Guid Id, string Email, string DisplayName, string Role, bool Enabled, DateTime CreatedAt);
 public sealed record CreateUserRequest(string Email, string Password, string? DisplayName, string? Role);
 public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
 public sealed record LoginRequest(string Email, string Password);
