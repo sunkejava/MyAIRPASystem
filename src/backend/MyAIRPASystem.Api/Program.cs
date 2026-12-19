@@ -17,6 +17,13 @@ builder.Services.AddScoped<ITaskDispatcher, TaskDispatcher>();
 builder.Services.AddSingleton<IAutomationAdapterRegistry, AutomationAdapterRegistry>();
 if (builder.Configuration.GetValue<bool>("Automation:EnableDryRun"))
     builder.Services.AddSingleton<IAutomationSystemAdapter, DryRunAutomationAdapter>();
+if (builder.Configuration.GetValue<bool>("Browser:EnablePlaywright") &&
+    (builder.Configuration.GetSection("Browser:AllowedHosts").Get<string[]>()?.Length ?? 0) > 0)
+{
+    builder.Services.AddSingleton<PlaywrightBrowserSessionExecutor>();
+    builder.Services.AddSingleton<IBrowserSessionExecutor>(sp => sp.GetRequiredService<PlaywrightBrowserSessionExecutor>());
+    builder.Services.AddSingleton<IAutomationSystemAdapter, PlaywrightAutomationAdapter>();
+}
 builder.Services.AddHostedService<AutomationWorker>();
 builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
