@@ -201,3 +201,8 @@ Refresh Token 默认有效期为 30 天，可通过 RefreshToken:ExpiresDays 配
 
 
 Access JWT 的 jti 会在服务端签发时生成。退出登录时，服务端将当前 JWT 的 jti 写入撤销表，后续请求在认证阶段会被拒绝；撤销记录只保存 token 标识、用户/租户归属和过期时间，不保存 JWT 原文。
+
+
+## 任务执行检查点
+
+每次 Worker 执行会追加带序号的阶段检查点（开始、配置等待、适配器不可用、取消、重试或适配器结果）。检查点只保存阶段、状态和可选结果摘要 SHA-256，不复制原始指令、凭据或响应内容。可通过 GET /api/v1/tasks/{taskId}/checkpoints 查看当前租户任务的执行历史；该能力是可审计的生命周期记录，完整 Observe/Plan/Act/Verify 中间态恢复仍在开发中。
