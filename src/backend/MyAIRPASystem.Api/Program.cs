@@ -229,6 +229,12 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
     await db.SaveChangesAsync(ct);
     return Results.Accepted($"/api/v1/tasks/{task.Id}", task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" })).AllowAnonymous();
+app.MapGet("/health/ready", async (AppDbContext db, CancellationToken ct) =>
+{
+    try { return await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ready" }) : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable); }
+    catch { return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable); }
+}).AllowAnonymous();
 app.MapWorkflowEndpoints();
 app.MapAgentEndpoints();
 app.MapVoiceEndpoints();
