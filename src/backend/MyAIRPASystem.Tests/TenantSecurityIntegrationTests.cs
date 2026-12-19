@@ -85,6 +85,52 @@ public sealed class TenantSecurityIntegrationTests
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
 
+    [Fact]
+    public async Task RequesterCannotApproveTheirOwnTask()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerToken = await RegisterAsync(client, "Approval Tenant", "approval-owner@example.test");
+
+        using var createCompany = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies")
+        {
+            Content = JsonContent.Create(new { name = "Approval Company" })
+        };
+        createCompany.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var companyResponse = await client.SendAsync(createCompany);
+        companyResponse.EnsureSuccessStatusCode();
+        using var companyJson = JsonDocument.Parse(await companyResponse.Content.ReadAsStringAsync());
+        var companyId = companyJson.RootElement.GetProperty("id").GetGuid();
+
+        using var createTask = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tasks")
+        {
+            Content = JsonContent.Create(new { companyId, instruction = "准备一项需要审批的操作" })
+        };
+        createTask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var taskResponse = await client.SendAsync(createTask);
+        Assert.Equal(HttpStatusCode.Accepted, taskResponse.StatusCode);
+        using var taskJson = JsonDocument.Parse(await taskResponse.Content.ReadAsStringAsync());
+        var taskId = taskJson.RootElement.GetProperty("id").GetGuid();
+
+        using var requestApproval = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/tasks/{taskId}/approvals")
+        {
+            Content = JsonContent.Create(new { reason = "需要另一名管理员审批" })
+        };
+        requestApproval.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var approvalResponse = await client.SendAsync(requestApproval);
+        Assert.Equal(HttpStatusCode.Created, approvalResponse.StatusCode);
+        using var approvalJson = JsonDocument.Parse(await approvalResponse.Content.ReadAsStringAsync());
+        var approvalId = approvalJson.RootElement.GetProperty("id").GetGuid();
+
+        using var decide = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/approvals/{approvalId}/decision")
+        {
+            Content = JsonContent.Create(new { decision = "Approved" })
+        };
+        decide.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var rejected = await client.SendAsync(decide);
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+    }
+
     private static async Task<string> RegisterAsync(HttpClient client, string tenantName, string email)
     {
         var response = await client.PostAsJsonAsync("/api/v1/auth/register", new
