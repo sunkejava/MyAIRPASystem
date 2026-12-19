@@ -232,6 +232,78 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task AdapterConfigurationAcceptsOnlyTenantOwnedVaultReferencesAndRejectsSecretFields()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var tokenA = await RegisterAsync(client, "Adapter Tenant A", "adapter-a@example.test");
+        var tokenB = await RegisterAsync(client, "Adapter Tenant B", "adapter-b@example.test");
+
+        var companyA = await CreateCompanyAsync(client, tokenA, "Adapter Company A");
+        var companyB = await CreateCompanyAsync(client, tokenB, "Adapter Company B");
+        var systemA = await CreateSystemAsync(client, tokenA, companyA, "Portal A");
+        var credentialA = await CreateCredentialAsync(client, tokenA, companyA, "Portal A login", "vault://tenant-a/portal");
+        var credentialB = await CreateCredentialAsync(client, tokenB, companyB, "Portal B login", "vault://tenant-b/portal");
+
+        using var validConfiguration = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/systems/{systemA}/configuration")
+        {
+            Content = JsonContent.Create(new { configurationJson = JsonSerializer.Serialize(new { baseUrl = "https://portal.example.test", credentialReferenceId = credentialA }) })
+        };
+        validConfiguration.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenA);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(validConfiguration)).StatusCode);
+
+        using var crossTenantConfiguration = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/systems/{systemA}/configuration")
+        {
+            Content = JsonContent.Create(new { configurationJson = JsonSerializer.Serialize(new { credentialReferenceId = credentialB }) })
+        };
+        crossTenantConfiguration.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenA);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(crossTenantConfiguration)).StatusCode);
+
+        using var secretConfiguration = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/systems/{systemA}/configuration")
+        {
+            Content = JsonContent.Create(new { configurationJson = """{"password":"plaintext"}""" })
+        };
+        secretConfiguration.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenA);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(secretConfiguration)).StatusCode);
+    }
+
+    private static async Task<Guid> CreateCompanyAsync(HttpClient client, string token, string name)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies") { Content = JsonContent.Create(new { name }) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return json.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private static async Task<Guid> CreateSystemAsync(HttpClient client, string token, Guid companyId, string name)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/systems")
+        {
+            Content = JsonContent.Create(new { companyId, name, adapterKey = "playwright" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return json.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private static async Task<Guid> CreateCredentialAsync(HttpClient client, string token, Guid companyId, string name, string secretReference)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/credential-references")
+        {
+            Content = JsonContent.Create(new { companyId, name, credentialType = "Password", vaultProvider = "vault", secretReference })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return json.RootElement.GetProperty("id").GetGuid();
+    }
+
+    [Fact]
     public async Task RequesterCannotApproveTheirOwnTask()
     {
         using var factory = new ApiFactory();
