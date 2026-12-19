@@ -39,6 +39,34 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.EnsureCreatedAsync();
+    // Idempotent SQLite upgrade for databases created by the original MVP (EnsureCreated does not evolve schemas).
+    await db.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS "Users" (
+          "Id" TEXT NOT NULL CONSTRAINT "PK_Users" PRIMARY KEY,
+          "TenantId" TEXT NOT NULL,
+          "Email" TEXT NOT NULL,
+          "NormalizedEmail" TEXT NOT NULL,
+          "DisplayName" TEXT NOT NULL,
+          "PasswordHash" TEXT NOT NULL,
+          "Role" TEXT NOT NULL,
+          "Enabled" INTEGER NOT NULL,
+          "CreatedAt" TEXT NOT NULL,
+          "LastLoginAt" TEXT NULL,
+          CONSTRAINT "FK_Users_Tenants_TenantId" FOREIGN KEY ("TenantId") REFERENCES "Tenants" ("Id") ON DELETE CASCADE
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_NormalizedEmail" ON "Users" ("NormalizedEmail");
+        CREATE TABLE IF NOT EXISTS "AuditEvents" (
+          "Id" TEXT NOT NULL CONSTRAINT "PK_AuditEvents" PRIMARY KEY,
+          "TenantId" TEXT NOT NULL,
+          "ActorUserId" TEXT NULL,
+          "Action" TEXT NOT NULL,
+          "ResourceType" TEXT NOT NULL,
+          "ResourceId" TEXT NOT NULL,
+          "IpAddress" TEXT NULL,
+          "CreatedAt" TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_AuditEvents_TenantId_CreatedAt" ON "AuditEvents" ("TenantId", "CreatedAt");
+        """, ct: CancellationToken.None);
 }
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "MyAIRPASystem.Api" }));
 
@@ -73,6 +101,30 @@ auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordSe
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { userId = user.FindFirstValue(ClaimTypes.NameIdentifier), tenantId = user.FindFirstValue("tenant_id"), email = user.FindFirstValue(ClaimTypes.Email), role = user.FindFirstValue(ClaimTypes.Role) }));
+api.MapGet("/users", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Users.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId())
+        .Select(x => new UserSummary(x.Id, x.Email, x.DisplayName, x.Role, x.Enabled, x.CreatedAt)).ToListAsync(ct)))
+    .RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
+api.MapPost("/users", async (CreateUserRequest request, ClaimsPrincipal principal, AppDbContext db, IPasswordService passwords, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 12)
+        return Results.BadRequest(new { message = "邮箱必填，密码至少 12 位" });
+    var role = request.Role?.Trim();
+    if (role is not ("Admin" or "Operator" or "Viewer")) return Results.BadRequest(new { message = "角色仅允许 Admin、Operator、Viewer" });
+    var email = request.Email.Trim().ToUpperInvariant();
+    if (await db.Users.AnyAsync(x => x.NormalizedEmail == email, ct)) return Results.Conflict(new { message = "邮箱已注册" });
+    var user = new AppUser { TenantId = principal.GetTenantId(), Email = request.Email.Trim(), NormalizedEmail = email,
+        DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? request.Email.Trim() : request.DisplayName.Trim(),
+        PasswordHash = passwords.Hash(request.Password), Role = role };
+    db.Users.Add(user);
+    db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!), Action = "user.create", ResourceType = "User", ResourceId = user.Id.ToString() });
+    await db.SaveChangesAsync(ct);
+    return Results.Created($"/api/v1/users/{user.Id}", new UserSummary(user.Id, user.Email, user.DisplayName, user.Role, user.Enabled, user.CreatedAt));
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
+api.MapGet("/audit", async (ClaimsPrincipal principal, AppDbContext db, int? take, CancellationToken ct) =>
+    Results.Ok(await db.AuditEvents.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId())
+        .OrderByDescending(x => x.CreatedAt).Take(Math.Clamp(take ?? 50, 1, 200)).ToListAsync(ct)))
+    .RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
 api.MapGet("/tenants/current", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
 {
     var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(x => x.Id == principal.GetTenantId(), ct);
@@ -110,7 +162,7 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 app.Run();
 
-public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
+public sealed record UserSummary(Guid Id, string Email, string DisplayName, string Role, bool Enabled, DateTimeOffset CreatedAt);\npublic sealed record CreateUserRequest(string Email, string Password, string? DisplayName, string? Role);\npublic sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
 public sealed record LoginRequest(string Email, string Password);
 public sealed record CreateCompanyRequest(string Name, string? Code);
 public sealed record CreateSystemRequest(Guid CompanyId, string Name, string? Code, string AdapterKey);
