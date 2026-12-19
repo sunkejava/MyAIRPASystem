@@ -5,39 +5,124 @@ namespace MyAIRPASystem.Api.Services;
 
 public static class SqliteSchemaUpgrade
 {
-    public static async Task EnsureTaskLifecycleColumnsAsync(AppDbContext db, CancellationToken cancellationToken)
+    public static async Task ApplyAsync(AppDbContext db, CancellationToken cancellationToken)
     {
-        await AddColumnIfMissing(db, "StartedAt", "TEXT NULL", cancellationToken);
-        await AddColumnIfMissing(db, "CompletedAt", "TEXT NULL", cancellationToken);
-        await AddColumnIfMissing(db, "AttemptCount", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
-        await AddColumnIfMissing(db, "LastError", "TEXT NULL", cancellationToken);
-        await AddColumnIfMissing(db, "MaxAttempts", "INTEGER NOT NULL DEFAULT 3", cancellationToken);
-        await AddColumnIfMissing(db, "NextAttemptAt", "TEXT NULL", cancellationToken);
-        await AddColumnIfMissing(db, "LeaseExpiresAt", "TEXT NULL", cancellationToken);
-        await AddColumnIfMissing(db, "CreatedByUserId", "TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'", cancellationToken);
-        await AddColumnIfMissing(db, "RequiresApproval", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
+        // EnsureCreated does not add tables to a non-empty legacy database. Create missing tables first,
+        // then apply additive, idempotent column migrations.
+        await CreateMissingTablesAsync(db, cancellationToken);
+
+        var columns = new (string Table, string Column, string Definition)[]
+        {
+            ("Tenants", "Code", "TEXT NOT NULL DEFAULT ''"),
+            ("Users", "NormalizedEmail", "TEXT NOT NULL DEFAULT ''"),
+            ("Users", "DisplayName", "TEXT NOT NULL DEFAULT ''"),
+            ("Users", "PasswordHash", "TEXT NOT NULL DEFAULT ''"),
+            ("Users", "Role", "TEXT NOT NULL DEFAULT 'Viewer'"),
+            ("Users", "Enabled", "INTEGER NOT NULL DEFAULT 1"),
+            ("Users", "CreatedAt", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"),
+            ("Users", "LastLoginAt", "TEXT NULL"),
+            ("Companies", "Code", "TEXT NOT NULL DEFAULT ''"),
+            ("Systems", "Code", "TEXT NOT NULL DEFAULT ''"),
+            ("Systems", "Enabled", "INTEGER NOT NULL DEFAULT 1"),
+            ("AuditEvents", "IpAddress", "TEXT NULL"),
+            ("AutomationTasks", "TraceId", "TEXT NOT NULL DEFAULT ''"),
+            ("AutomationTasks", "StartedAt", "TEXT NULL"),
+            ("AutomationTasks", "CompletedAt", "TEXT NULL"),
+            ("AutomationTasks", "AttemptCount", "INTEGER NOT NULL DEFAULT 0"),
+            ("AutomationTasks", "LastError", "TEXT NULL"),
+            ("AutomationTasks", "MaxAttempts", "INTEGER NOT NULL DEFAULT 3"),
+            ("AutomationTasks", "NextAttemptAt", "TEXT NULL"),
+            ("AutomationTasks", "LeaseExpiresAt", "TEXT NULL"),
+            ("AutomationTasks", "CreatedByUserId", "TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'"),
+            ("AutomationTasks", "RequiresApproval", "INTEGER NOT NULL DEFAULT 0")
+        };
+
+        foreach (var column in columns)
+            await AddColumnIfMissingAsync(db, column.Table, column.Column, column.Definition, cancellationToken);
+
+        await db.Database.ExecuteSqlRawAsync("UPDATE Tenants SET Code = 'legacy-' || Id WHERE Code IS NULL OR Code = ''", cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("UPDATE Companies SET Code = 'legacy-' || Id WHERE Code IS NULL OR Code = ''", cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("UPDATE Systems SET Code = 'legacy-' || Id WHERE Code IS NULL OR Code = ''", cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("UPDATE Users SET NormalizedEmail = UPPER(Email) WHERE NormalizedEmail IS NULL OR NormalizedEmail = ''", cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("UPDATE AutomationTasks SET TraceId = lower(hex(randomblob(16))) WHERE TraceId IS NULL OR TraceId = ''", cancellationToken);
+
+        await CreateIndexesAsync(db, cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE TABLE IF NOT EXISTS \"SchemaMigrations\" (\"Version\" INTEGER NOT NULL CONSTRAINT \"PK_SchemaMigrations\" PRIMARY KEY, \"AppliedAt\" TEXT NOT NULL)", cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT OR IGNORE INTO \"SchemaMigrations\" (\"Version\", \"AppliedAt\") VALUES (1, CURRENT_TIMESTAMP)", cancellationToken);
     }
 
-    private static async Task AddColumnIfMissing(AppDbContext db, string column, string definition, CancellationToken ct)
+    private static async Task CreateMissingTablesAsync(AppDbContext db, CancellationToken ct)
+    {
+        string[] statements =
+        [
+            """CREATE TABLE IF NOT EXISTS "Tenants" ("Id" TEXT NOT NULL CONSTRAINT "PK_Tenants" PRIMARY KEY, "Name" TEXT NOT NULL, "Code" TEXT NOT NULL DEFAULT '', "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            """CREATE TABLE IF NOT EXISTS "Users" ("Id" TEXT NOT NULL CONSTRAINT "PK_Users" PRIMARY KEY, "TenantId" TEXT NOT NULL, "Email" TEXT NOT NULL, "NormalizedEmail" TEXT NOT NULL, "DisplayName" TEXT NOT NULL, "PasswordHash" TEXT NOT NULL, "Role" TEXT NOT NULL, "Enabled" INTEGER NOT NULL DEFAULT 1, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "LastLoginAt" TEXT NULL, CONSTRAINT "FK_Users_Tenants_TenantId" FOREIGN KEY ("TenantId") REFERENCES "Tenants" ("Id") ON DELETE CASCADE)""",
+            """CREATE TABLE IF NOT EXISTS "Companies" ("Id" TEXT NOT NULL CONSTRAINT "PK_Companies" PRIMARY KEY, "TenantId" TEXT NOT NULL, "Name" TEXT NOT NULL, "Code" TEXT NOT NULL DEFAULT '', "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "FK_Companies_Tenants_TenantId" FOREIGN KEY ("TenantId") REFERENCES "Tenants" ("Id") ON DELETE RESTRICT)""",
+            """CREATE TABLE IF NOT EXISTS "Systems" ("Id" TEXT NOT NULL CONSTRAINT "PK_Systems" PRIMARY KEY, "CompanyId" TEXT NOT NULL, "Name" TEXT NOT NULL, "Code" TEXT NOT NULL DEFAULT '', "AdapterKey" TEXT NOT NULL, "Enabled" INTEGER NOT NULL DEFAULT 1, CONSTRAINT "FK_Systems_Companies_CompanyId" FOREIGN KEY ("CompanyId") REFERENCES "Companies" ("Id") ON DELETE CASCADE)""",
+            """CREATE TABLE IF NOT EXISTS "AutomationTasks" ("Id" TEXT NOT NULL CONSTRAINT "PK_AutomationTasks" PRIMARY KEY, "TenantId" TEXT NOT NULL, "CreatedByUserId" TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000', "RequiresApproval" INTEGER NOT NULL DEFAULT 0, "CompanyId" TEXT NOT NULL, "SystemId" TEXT NULL, "Instruction" TEXT NOT NULL, "InputMode" TEXT NOT NULL, "Status" TEXT NOT NULL, "TraceId" TEXT NOT NULL, "ResultJson" TEXT NULL, "LastError" TEXT NULL, "StartedAt" TEXT NULL, "CompletedAt" TEXT NULL, "AttemptCount" INTEGER NOT NULL DEFAULT 0, "MaxAttempts" INTEGER NOT NULL DEFAULT 3, "NextAttemptAt" TEXT NULL, "LeaseExpiresAt" TEXT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            """CREATE TABLE IF NOT EXISTS "AuditEvents" ("Id" TEXT NOT NULL CONSTRAINT "PK_AuditEvents" PRIMARY KEY, "TenantId" TEXT NOT NULL, "ActorUserId" TEXT NULL, "Action" TEXT NOT NULL, "ResourceType" TEXT NOT NULL, "ResourceId" TEXT NOT NULL, "IpAddress" TEXT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            """CREATE TABLE IF NOT EXISTS "AuthChallenges" ("Id" TEXT NOT NULL CONSTRAINT "PK_AuthChallenges" PRIMARY KEY, "TenantId" TEXT NOT NULL, "CompanyId" TEXT NOT NULL, "SystemId" TEXT NOT NULL, "TaskId" TEXT NULL, "Type" TEXT NOT NULL, "Status" TEXT NOT NULL, "DisplayMessage" TEXT NOT NULL, "ProviderKey" TEXT NOT NULL, "ProviderChallengeId" TEXT NULL, "ExpiresAt" TEXT NOT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "ResolvedAt" TEXT NULL, "ResolvedByUserId" TEXT NULL)""",
+            """CREATE TABLE IF NOT EXISTS "TaskApprovals" ("Id" TEXT NOT NULL CONSTRAINT "PK_TaskApprovals" PRIMARY KEY, "TenantId" TEXT NOT NULL, "TaskId" TEXT NOT NULL, "RequestedByUserId" TEXT NOT NULL, "DecidedByUserId" TEXT NULL, "Status" TEXT NOT NULL, "Reason" TEXT NOT NULL, "DecisionNote" TEXT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "DecidedAt" TEXT NULL)""",
+            """CREATE TABLE IF NOT EXISTS "CredentialReferences" ("Id" TEXT NOT NULL CONSTRAINT "PK_CredentialReferences" PRIMARY KEY, "TenantId" TEXT NOT NULL, "CompanyId" TEXT NOT NULL, "SystemId" TEXT NULL, "Name" TEXT NOT NULL, "CredentialType" TEXT NOT NULL, "VaultProvider" TEXT NOT NULL, "SecretReference" TEXT NOT NULL, "Enabled" INTEGER NOT NULL DEFAULT 1, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
+        ];
+
+        foreach (var statement in statements)
+            await db.Database.ExecuteSqlRawAsync(statement, ct);
+    }
+
+    private static async Task AddColumnIfMissingAsync(AppDbContext db, string table, string column, string definition, CancellationToken ct)
     {
         var count = await db.Database.SqlQuery<int>(
-            $"SELECT COUNT(*) AS Value FROM pragma_table_info('AutomationTasks') WHERE name = {column}")
-            .SingleAsync(ct);
+            $"SELECT COUNT(*) AS Value FROM pragma_table_info({table}) WHERE name = {column}").SingleAsync(ct);
         if (count != 0) return;
 
-        var statement = (column, definition) switch
+        var statement = (table, column) switch
         {
-            ("StartedAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"StartedAt\" TEXT NULL",
-            ("CompletedAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"CompletedAt\" TEXT NULL",
-            ("AttemptCount", "INTEGER NOT NULL DEFAULT 0") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"AttemptCount\" INTEGER NOT NULL DEFAULT 0",
-            ("LastError", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"LastError\" TEXT NULL",
-            ("MaxAttempts", "INTEGER NOT NULL DEFAULT 3") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"MaxAttempts\" INTEGER NOT NULL DEFAULT 3",
-            ("NextAttemptAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"NextAttemptAt\" TEXT NULL",
-            ("LeaseExpiresAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"LeaseExpiresAt\" TEXT NULL",
-            ("CreatedByUserId", "TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"CreatedByUserId\" TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'",
-            ("RequiresApproval", "INTEGER NOT NULL DEFAULT 0") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"RequiresApproval\" INTEGER NOT NULL DEFAULT 0",
-            _ => throw new InvalidOperationException($"Unsupported SQLite schema upgrade column: {column}")
+            ("Tenants", "Code") => "ALTER TABLE \"Tenants\" ADD COLUMN \"Code\" TEXT NOT NULL DEFAULT ''",
+            ("Users", "NormalizedEmail") => "ALTER TABLE \"Users\" ADD COLUMN \"NormalizedEmail\" TEXT NOT NULL DEFAULT ''",
+            ("Users", "DisplayName") => "ALTER TABLE \"Users\" ADD COLUMN \"DisplayName\" TEXT NOT NULL DEFAULT ''",
+            ("Users", "PasswordHash") => "ALTER TABLE \"Users\" ADD COLUMN \"PasswordHash\" TEXT NOT NULL DEFAULT ''",
+            ("Users", "Role") => "ALTER TABLE \"Users\" ADD COLUMN \"Role\" TEXT NOT NULL DEFAULT 'Viewer'",
+            ("Users", "Enabled") => "ALTER TABLE \"Users\" ADD COLUMN \"Enabled\" INTEGER NOT NULL DEFAULT 1",
+            ("Users", "CreatedAt") => "ALTER TABLE \"Users\" ADD COLUMN \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",
+            ("Users", "LastLoginAt") => "ALTER TABLE \"Users\" ADD COLUMN \"LastLoginAt\" TEXT NULL",
+            ("Companies", "Code") => "ALTER TABLE \"Companies\" ADD COLUMN \"Code\" TEXT NOT NULL DEFAULT ''",
+            ("Systems", "Code") => "ALTER TABLE \"Systems\" ADD COLUMN \"Code\" TEXT NOT NULL DEFAULT ''",
+            ("Systems", "Enabled") => "ALTER TABLE \"Systems\" ADD COLUMN \"Enabled\" INTEGER NOT NULL DEFAULT 1",
+            ("AuditEvents", "IpAddress") => "ALTER TABLE \"AuditEvents\" ADD COLUMN \"IpAddress\" TEXT NULL",
+            ("AutomationTasks", "TraceId") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"TraceId\" TEXT NOT NULL DEFAULT ''",
+            ("AutomationTasks", "StartedAt") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"StartedAt\" TEXT NULL",
+            ("AutomationTasks", "CompletedAt") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"CompletedAt\" TEXT NULL",
+            ("AutomationTasks", "AttemptCount") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"AttemptCount\" INTEGER NOT NULL DEFAULT 0",
+            ("AutomationTasks", "LastError") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"LastError\" TEXT NULL",
+            ("AutomationTasks", "MaxAttempts") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"MaxAttempts\" INTEGER NOT NULL DEFAULT 3",
+            ("AutomationTasks", "NextAttemptAt") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"NextAttemptAt\" TEXT NULL",
+            ("AutomationTasks", "LeaseExpiresAt") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"LeaseExpiresAt\" TEXT NULL",
+            ("AutomationTasks", "CreatedByUserId") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"CreatedByUserId\" TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000'",
+            ("AutomationTasks", "RequiresApproval") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"RequiresApproval\" INTEGER NOT NULL DEFAULT 0",
+            _ => throw new InvalidOperationException($"Unsupported SQLite schema upgrade column: {table}.{column} ({definition})")
         };
         await db.Database.ExecuteSqlRawAsync(statement, ct);
+    }
+
+    private static async Task CreateIndexesAsync(AppDbContext db, CancellationToken ct)
+    {
+        string[] statements =
+        [
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_Tenants_Code" ON "Tenants" ("Code")""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_NormalizedEmail" ON "Users" ("NormalizedEmail")""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_Companies_TenantId_Code" ON "Companies" ("TenantId", "Code")""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_Systems_CompanyId_Code" ON "Systems" ("CompanyId", "Code")""",
+            """CREATE INDEX IF NOT EXISTS "IX_AutomationTasks_TenantId_CreatedAt" ON "AutomationTasks" ("TenantId", "CreatedAt")""",
+            """CREATE INDEX IF NOT EXISTS "IX_AuditEvents_TenantId_CreatedAt" ON "AuditEvents" ("TenantId", "CreatedAt")""",
+            """CREATE INDEX IF NOT EXISTS "IX_AuthChallenges_TenantId_Status_ExpiresAt" ON "AuthChallenges" ("TenantId", "Status", "ExpiresAt")""",
+            """CREATE INDEX IF NOT EXISTS "IX_TaskApprovals_TenantId_TaskId_Status" ON "TaskApprovals" ("TenantId", "TaskId", "Status")""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_CredentialReferences_TenantId_CompanyId_Name" ON "CredentialReferences" ("TenantId", "CompanyId", "Name")"""
+        ];
+
+        foreach (var statement in statements)
+            await db.Database.ExecuteSqlRawAsync(statement, ct);
     }
 }
