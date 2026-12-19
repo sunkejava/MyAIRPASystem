@@ -38,6 +38,7 @@
 - [x] Task lifecycle state fields, WaitingForConfiguration and lease metadata
 - [x] Metadata-only durable execution checkpoints with sequence, stage, status, payload SHA-256 digest and tenant-scoped history API
 - [x] Exponential retry, manual retry, queued-task cancellation, running-task cooperative cancellation polling and expired worker-lease recovery
+- [ ] Running-adapter cancellation integration test (committed; awaiting CI)
 - [x] Adapter SDK contract, capability registry and adapter discovery API
 - [x] Explicit opt-in dry-run adapter (no external side effects)
 - [ ] Signed adapter manifest, versioning and isolation
