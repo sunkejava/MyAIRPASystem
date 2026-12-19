@@ -206,3 +206,6 @@ Access JWT 的 jti 会在服务端签发时生成。退出登录时，服务端�
 ## 任务执行检查点
 
 每次 Worker 执行会追加带序号的阶段检查点（开始、配置等待、适配器不可用、取消、重试或适配器结果）。检查点只保存阶段、状态和可选结果摘要 SHA-256，不复制原始指令、凭据或响应内容。可通过 GET /api/v1/tasks/{taskId}/checkpoints 查看当前租户任务的执行历史；该能力是可审计的生命周期记录，完整 Observe/Plan/Act/Verify 中间态恢复仍在开发中。
+
+
+Worker lease safety now uses a unique LeaseId per atomic task claim. Heartbeats and completion checks are conditional on the same lease ID, so a delayed/stale worker cannot renew or overwrite a task that has been reclaimed by another worker. The SQLite upgrade adds LeaseId to existing task tables.
