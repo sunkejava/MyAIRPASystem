@@ -96,11 +96,10 @@ public sealed class RefreshTokenService(AppDbContext db, IConfiguration configur
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public Task<bool> IsFamilyRevokedAsync(Guid userId, Guid familyId, CancellationToken cancellationToken) =>
-        db.RefreshTokens.AsNoTracking().AnyAsync(
+    public async Task<bool> IsFamilyRevokedAsync(Guid userId, Guid familyId, CancellationToken cancellationToken) =>
+        !await db.RefreshTokens.AsNoTracking().AnyAsync(
             x => x.UserId == userId && x.FamilyId == familyId && x.RevokedAt == null,
-            cancellationToken).ContinueWith(task => !task.Result, cancellationToken,
-                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            cancellationToken);
 
     private async Task RevokeAllActiveAsync(Guid familyId, string? ipAddress, DateTime now, CancellationToken cancellationToken)
     {
