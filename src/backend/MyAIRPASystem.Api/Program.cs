@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Text;
@@ -28,6 +29,7 @@ builder.Services.AddHostedService<AutomationWorker>();
 builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+builder.Services.AddScoped<IRevokedAccessTokenService, RevokedAccessTokenService>();
 builder.Services.AddHttpClient<OpenAiCompatibleAgentProvider>();
 builder.Services.AddScoped<IAgentModelProvider>(sp => sp.GetRequiredService<OpenAiCompatibleAgentProvider>());
 builder.Services.AddHttpClient<ISpeechToTextProvider, OpenAiCompatibleSpeechProvider>();
@@ -68,6 +70,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
             if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments("/hubs/tasks"))
                 context.Token = accessToken;
             return Task.CompletedTask;
+        },
+        OnTokenValidated = async context =>
+        {
+            var tokenId = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if (string.IsNullOrWhiteSpace(tokenId))
+            {
+                context.Fail("Access token is missing its token identifier.");
+                return;
+            }
+            var revocations = context.HttpContext.RequestServices.GetRequiredService<IRevokedAccessTokenService>();
+            if (await revocations.IsRevokedAsync(tokenId, context.HttpContext.RequestAborted))
+                context.Fail("Access token has been revoked.");
         }
     };
 });
@@ -180,10 +194,12 @@ auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordSe
     var refreshToken = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
     return Results.Ok(tokens.Create(user, refreshToken));
 }).RequireRateLimiting("auth-login");
-auth.MapPost("/logout", async (RefreshRequest request, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
+auth.MapPost("/logout", async (RefreshRequest request, IRefreshTokenService refreshTokens, IRevokedAccessTokenService accessTokens, HttpContext http, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.BadRequest(new { message = "RefreshToken 不能为空。" });
     await refreshTokens.RevokeAsync(request.RefreshToken, http.Connection.RemoteIpAddress?.ToString(), ct);
+    if (http.User.Identity?.IsAuthenticated == true)
+        await accessTokens.RevokeCurrentAsync(http.User, http.Connection.RemoteIpAddress?.ToString(), ct);
     return Results.NoContent();
 }).RequireRateLimiting("auth-login");
 auth.MapPost("/refresh", async (RefreshRequest request, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
