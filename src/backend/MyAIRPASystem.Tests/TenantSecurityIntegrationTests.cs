@@ -125,6 +125,50 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task CredentialReferenceRejectsRawHttpsAndDoesNotReturnVaultUri()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerToken = await RegisterAsync(client, "Vault Tenant", "vault-owner@example.test");
+
+        using var createCompany = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies")
+        {
+            Content = JsonContent.Create(new { name = "Vault Company" })
+        };
+        createCompany.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var companyResponse = await client.SendAsync(createCompany);
+        companyResponse.EnsureSuccessStatusCode();
+        using var companyJson = JsonDocument.Parse(await companyResponse.Content.ReadAsStringAsync());
+        var companyId = companyJson.RootElement.GetProperty("id").GetGuid();
+
+        using var unsafeReference = new HttpRequestMessage(HttpMethod.Post, "/api/v1/credential-references")
+        {
+            Content = JsonContent.Create(new
+            {
+                companyId, name = "Unsafe", credentialType = "Password",
+                vaultProvider = "external", secretReference = "https://example.test/secret?token=plaintext"
+            })
+        };
+        unsafeReference.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var rejected = await client.SendAsync(unsafeReference);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+
+        using var safeReference = new HttpRequestMessage(HttpMethod.Post, "/api/v1/credential-references")
+        {
+            Content = JsonContent.Create(new
+            {
+                companyId, name = "Portal Login", credentialType = "Password",
+                vaultProvider = "vault", secretReference = "vault://secret/data/portal-login"
+            })
+        };
+        safeReference.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var created = await client.SendAsync(safeReference);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var responseText = await created.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("vault://secret/data/portal-login", responseText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RequesterCannotApproveTheirOwnTask()
     {
         using var factory = new ApiFactory();
