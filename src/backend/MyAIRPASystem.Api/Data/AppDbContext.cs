@@ -45,6 +45,5 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<AutomationArtifact>().HasIndex(x => new { x.TenantId, x.TaskId, x.CreatedAt });
         b.Entity<AutomationArtifact>().HasOne<AutomationTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<AgentPlan>().HasIndex(x => new { x.TenantId, x.CompanyId, x.CreatedAt });
-        b.Entity<AgentPlan>().HasIndex(x => x.TenantId).HasDatabaseName("IX_AgentPlans_TenantId");
     }
 }
