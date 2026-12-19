@@ -202,6 +202,14 @@ public static class WorkflowEndpoints
             if (approval.RequestedByUserId == principal.GetUserId()) return Results.Conflict(new { message = "申请人不能审批自己的申请" });
             var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == approval.TaskId && x.TenantId == tenantId, ct);
             if (task is null) return Results.Conflict(new { message = "关联任务不存在" });
+            if (request.Decision == "Approved" && task.AgentPlanId.HasValue)
+            {
+                var planIsValid = await db.AgentPlans.AnyAsync(x =>
+                    x.Id == task.AgentPlanId && x.TenantId == tenantId &&
+                    x.Status == "TaskCreated" && x.ExpiresAt > DateTime.UtcNow, ct);
+                if (!planIsValid)
+                    return Results.Conflict(new { message = "Agent plan has expired or is no longer valid; generate a new plan before approval." });
+            }
             approval.Status = request.Decision;
             approval.DecidedByUserId = principal.GetUserId();
             approval.DecidedAt = DateTime.UtcNow;
