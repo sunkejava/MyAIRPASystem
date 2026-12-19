@@ -101,9 +101,27 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
                 context.Fail("Access token is missing its token identifier.");
                 return;
             }
+            var cancellationToken = context.HttpContext.RequestAborted;
             var revocations = context.HttpContext.RequestServices.GetRequiredService<IRevokedAccessTokenService>();
-            if (await revocations.IsRevokedAsync(tokenId, context.HttpContext.RequestAborted))
+            if (await revocations.IsRevokedAsync(tokenId, cancellationToken))
+            {
                 context.Fail("Access token has been revoked.");
+                return;
+            }
+
+            var sessionId = context.Principal?.FindFirstValue("sid");
+            if (!string.IsNullOrWhiteSpace(sessionId))
+            {
+                if (!Guid.TryParse(sessionId, out var familyId))
+                {
+                    context.Fail("Access token contains an invalid session identifier.");
+                    return;
+                }
+                var userId = context.Principal!.GetUserId();
+                var sessions = context.HttpContext.RequestServices.GetRequiredService<IRefreshTokenService>();
+                if (await sessions.IsFamilyRevokedAsync(userId, familyId, cancellationToken))
+                    context.Fail("Access token session has been revoked.");
+            }
         }
     };
 });
@@ -202,7 +220,7 @@ auth.MapPost("/register", async (RegisterRequest request, AppDbContext db, IPass
     db.AuditEvents.Add(new AuditEvent { TenantId = tenant.Id, ActorUserId = user.Id, Action = "auth.register", ResourceType = "Tenant", ResourceId = tenant.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
     await db.SaveChangesAsync(ct);
     var refreshToken = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
-    return Results.Ok(tokens.Create(user, refreshToken));
+    return Results.Ok(tokens.Create(user, refreshToken.Token, refreshToken.FamilyId));
 }).RequireRateLimiting("auth-register");
 auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
 {
@@ -214,7 +232,7 @@ auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordSe
     db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.login", ResourceType = "User", ResourceId = user.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
     await db.SaveChangesAsync(ct);
     var refreshToken = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
-    return Results.Ok(tokens.Create(user, refreshToken));
+    return Results.Ok(tokens.Create(user, refreshToken.Token, refreshToken.FamilyId));
 }).RequireRateLimiting("auth-login");
 auth.MapPost("/logout", async (RefreshRequest request, IRefreshTokenService refreshTokens, IRevokedAccessTokenService accessTokens, HttpContext http, CancellationToken ct) =>
 {
@@ -229,7 +247,7 @@ auth.MapPost("/refresh", async (RefreshRequest request, ITokenService tokens, IR
     if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.BadRequest(new { message = "RefreshToken 不能为空。" });
     var rotated = await refreshTokens.RotateAsync(request.RefreshToken, http.Connection.RemoteIpAddress?.ToString(), ct);
     if (rotated is null) return Results.Unauthorized();
-    return Results.Ok(tokens.Create(rotated.User, rotated.RefreshToken));
+    return Results.Ok(tokens.Create(rotated.User, rotated.RefreshToken, rotated.FamilyId));
 }).RequireRateLimiting("auth-login");
 
 auth.MapGet("/sessions", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
