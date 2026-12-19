@@ -68,7 +68,8 @@
 - [x] Task-level approval gates and tenant-scoped SignalR progress push
 - [x] Agent model provider contract
 - [x] OpenAI-compatible HTTP provider and tenant-scoped plan-only API (no tool execution)
-- [ ] Multi-provider routing, local model health checks and provider failover
+- [x] Ordered primary/fallback model routing with per-provider failure cooldown and tenant-authorized provider health-state API
+- [ ] Active endpoint health probes, local model warm-up and model-specific failover policy
 
 ## P5 — Enterprise integrations (planned)
 - [ ] Tenant-configurable enterprise system adapters (A/B/C)
