@@ -63,7 +63,7 @@ async function auth(){
 async function logout(){
  const currentRefresh=refreshToken.value
  if(currentRefresh){
-  try{await fetch(`${api}/api/v1/auth/logout`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:currentRefresh})})}catch{}
+  try{await fetch(`${api}/api/v1/auth/logout`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token.value}`},body:JSON.stringify({refreshToken:currentRefresh})})}catch{}
  }
  clearSession()
 }
