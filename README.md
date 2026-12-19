@@ -143,3 +143,6 @@ Playwright 适配器默认关闭。Windows 本机部署时：
 任务 Instruction 必须是 Agent 规划器输出的 JSON actions 结构。页面请求会被限制到 AllowedHosts；密码、PIN、OTP、验证码、私钥等敏感字段禁止通过普通 fill 动作填写。submit、风险等级 high 的动作会自动进入 AwaitingApproval，申请人不能批准自己的任务。Playwright 浏览器会话按租户/任务隔离，任务结束后关闭。
 
 Docker Compose 默认不启用 Playwright，也不预装浏览器二进制；需要浏览器执行时应在已安装 Chromium 的专用 Worker 主机启用，或单独构建带浏览器依赖的 Worker 镜像。
+
+## 实时任务状态
+任务状态通过租户隔离的 SignalR Hub 推送到已登录前端；连接失败时仍可使用手动刷新。WebSocket 认证使用短期 JWT，请勿在自定义代理或访问日志中记录 access_token 查询参数。
