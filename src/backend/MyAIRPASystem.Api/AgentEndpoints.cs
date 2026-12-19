@@ -14,7 +14,8 @@ public static class AgentEndpoints
         var api = endpoints.MapGroup("/api/v1").RequireAuthorization();
 
         api.MapGet("/agent/providers", (IAgentModelRouter router) =>
-            Results.Ok(router.GetHealth()));
+            Results.Ok(router.GetHealth()))
+            .RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
         api.MapPost("/agent/plan", async (AgentPlanRequest request, ClaimsPrincipal principal, AppDbContext db,
             IAgentModelRouter provider, IConfiguration configuration, CancellationToken ct) =>
         {
