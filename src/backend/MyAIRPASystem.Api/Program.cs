@@ -31,6 +31,10 @@ builder.Services.AddHttpClient<OpenAiCompatibleAgentProvider>();
 builder.Services.AddScoped<IAgentModelProvider>(sp => sp.GetRequiredService<OpenAiCompatibleAgentProvider>());
 builder.Services.AddHttpClient<ISpeechToTextProvider, OpenAiCompatibleSpeechProvider>();
 builder.Services.AddHttpClient<ITextToSpeechProvider, OpenAiCompatibleSpeechProvider>();
+if (OperatingSystem.IsWindows())
+    builder.Services.AddSingleton<ISmartCardCertificateProvider, WindowsSmartCardCertificateProvider>();
+else
+    builder.Services.AddSingleton<ISmartCardCertificateProvider, UnsupportedSmartCardCertificateProvider>();
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32)
     throw new InvalidOperationException("必须配置 Jwt:SigningKey，且至少 32 字节。");
@@ -259,6 +263,7 @@ app.MapGet("/health/ready", async (AppDbContext db, CancellationToken ct) =>
 app.MapWorkflowEndpoints();
 app.MapAgentEndpoints();
 app.MapVoiceEndpoints();
+app.MapSmartCardEndpoints();
 app.MapHub<TaskHub>("/hubs/tasks").RequireAuthorization();
 app.Run();
 
