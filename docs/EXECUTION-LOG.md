@@ -16,9 +16,10 @@ Branch: main
 - Persisted opaque refresh tokens; only SHA-256 token hashes are stored.
 - Single-use refresh rotation, independent session-family identifiers, replay detection and family-scoped revocation.
 - Refresh-token issuance, rotation, replay and revocation audit events; no raw refresh token is written to audit logs.
+- Access JWT jti revocation table and JwtBearer OnTokenValidated rejection; logout revokes the current access token when its bearer token is still valid.
 - Refresh endpoint and logout-by-refresh-token endpoint (logout works after the access JWT expires).
 - Frontend sessionStorage persistence, automatic refresh/retry on HTTP 401 and refresh-token revocation on logout.
-- Remaining: production secret manager integration, immediate Access JWT revocation, secure HttpOnly cookie option/CSRF policy, security review and broader auth tests.
+- Remaining: production secret manager integration, secure HttpOnly cookie option/CSRF policy, security review and broader auth tests.
 
 ### P2 — Runtime reliability
 - Tenant-scoped task cancellation endpoint.
