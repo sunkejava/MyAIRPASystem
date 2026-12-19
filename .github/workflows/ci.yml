@@ -53,5 +53,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet restore src/backend/MyAIRPASystem.sln
-      - run: dotnet build src/backend/MyAIRPASystem.sln --no-restore --configuration Release
-      - run: dotnet test src/backend/MyAIRPASystem.sln --no-build --configuration Release
+      - name: Build Windows UIA and smart-card host
+        run: dotnet build src/backend/MyAIRPASystem.sln --no-restore --configuration Release
+      - name: Run Windows regression tests
+        run: dotnet test src/backend/MyAIRPASystem.sln --no-build --configuration Release
