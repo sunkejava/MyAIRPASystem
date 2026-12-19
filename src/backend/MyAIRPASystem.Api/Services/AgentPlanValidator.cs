@@ -65,8 +65,13 @@ public static partial class AgentPlanValidator
                 return false;
             }
 
-            requiresHumanApproval = root.TryGetProperty("requiresHumanApproval", out var approval) &&
-                approval.ValueKind == JsonValueKind.True;
+            if (!root.TryGetProperty("requiresHumanApproval", out var approval) ||
+                approval.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                error = "Agent plan must explicitly declare requiresHumanApproval.";
+                return false;
+            }
+            requiresHumanApproval = approval.GetBoolean();
             foreach (var action in actions.EnumerateArray())
             {
                 if (action.ValueKind != JsonValueKind.Object ||
@@ -77,16 +82,14 @@ public static partial class AgentPlanValidator
                     error = "Agent plan contains an invalid action or target.";
                     return false;
                 }
-                if (action.TryGetProperty("risk", out var risk))
+                if (!action.TryGetProperty("risk", out var risk) || risk.ValueKind != JsonValueKind.String ||
+                    !new[] { "low", "medium", "high" }.Contains(risk.GetString(), StringComparer.OrdinalIgnoreCase))
                 {
-                    if (risk.ValueKind != JsonValueKind.String ||
-                        risk.GetString() is not ("low" or "medium" or "high"))
-                    {
-                        error = "Agent plan action risk must be low, medium or high.";
-                        return false;
-                    }
-                    if (risk.GetString() == "high") requiresHumanApproval = true;
+                    error = "Agent plan action risk must be low, medium or high.";
+                    return false;
                 }
+                if (risk.GetString()!.Equals("high", StringComparison.OrdinalIgnoreCase))
+                    requiresHumanApproval = true;
                 if (actionName.Equals("submit", StringComparison.OrdinalIgnoreCase))
                     requiresHumanApproval = true;
             }
