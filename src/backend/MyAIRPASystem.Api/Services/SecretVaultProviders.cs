@@ -214,20 +214,29 @@ public sealed class HashicorpVaultSecretProvider(
                 throw new InvalidOperationException("HashiCorp Vault response exceeds the 1 MiB limit.");
             await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
         }
+        CryptographicOperations.ZeroMemory(chunk);
 
-        using var document = JsonDocument.Parse(buffer.ToArray(), new JsonDocumentOptions { MaxDepth = 12 });
-        if (!document.RootElement.TryGetProperty("data", out var data) ||
-            !data.TryGetProperty("data", out var secretData) ||
-            !secretData.TryGetProperty(field, out var secretElement) ||
-            secretElement.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-            throw new InvalidOperationException("HashiCorp Vault secret field was not found.");
+        var payload = buffer.ToArray();
+        try
+        {
+            using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 12 });
+            if (!document.RootElement.TryGetProperty("data", out var data) ||
+                !data.TryGetProperty("data", out var secretData) ||
+                !secretData.TryGetProperty(field, out var secretElement) ||
+                secretElement.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                throw new InvalidOperationException("HashiCorp Vault secret field was not found.");
 
-        var secretText = secretElement.ValueKind == JsonValueKind.String
-            ? secretElement.GetString()
-            : secretElement.GetRawText();
-        if (string.IsNullOrEmpty(secretText))
-            throw new InvalidOperationException("HashiCorp Vault secret field is empty.");
-        return new SecretValue(secretText.ToCharArray());
+            var secretText = secretElement.ValueKind == JsonValueKind.String
+                ? secretElement.GetString()
+                : secretElement.GetRawText();
+            if (string.IsNullOrEmpty(secretText))
+                throw new InvalidOperationException("HashiCorp Vault secret field is empty.");
+            return new SecretValue(secretText.ToCharArray());
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(payload);
+        }
     }
 
     private string ReadVaultToken()
