@@ -10,6 +10,10 @@ using Xunit;
 
 namespace MyAIRPASystem.Tests;
 
+[CollectionDefinition("ApiIntegration", DisableParallelization = true)]
+public sealed class ApiIntegrationCollection { }
+
+[Collection("ApiIntegration")]
 public sealed class TenantSecurityIntegrationTests
 {
     [Fact]
@@ -149,17 +153,14 @@ public sealed class TenantSecurityIntegrationTests
     {
         private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"myairpa-test-{Guid.NewGuid():N}.db");
 
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        public ApiFactory()
         {
-            builder.UseEnvironment("Testing");
-            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:Default"] = $"Data Source={_databasePath}",
-                    ["Jwt:SigningKey"] = "integration-test-signing-key-with-at-least-32-bytes",
-                    ["Jwt:Issuer"] = "MyAIRPASystem",
-                    ["Jwt:Audience"] = "MyAIRPASystem.Client"
-                }));
+            Environment.SetEnvironmentVariable("ConnectionStrings__Default", $"Data Source={_databasePath}");
+            Environment.SetEnvironmentVariable("Jwt__SigningKey", "integration-test-signing-key-with-at-least-32-bytes");
+            Environment.SetEnvironmentVariable("Jwt__Issuer", "MyAIRPASystem");
+            Environment.SetEnvironmentVariable("Jwt__Audience", "MyAIRPASystem.Client");
         }
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Testing");
     }
 }
