@@ -317,6 +317,65 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task UserCanListAndRevokeOnlyTheirOwnRefreshTokenSessionFamilies()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var registration = await client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            tenantName = "Session Tenant",
+            email = "session-owner@example.test",
+            password = "a-long-test-password-123",
+            displayName = "Session Owner"
+        });
+        registration.EnsureSuccessStatusCode();
+        using var initial = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
+        var accessToken = initial.RootElement.GetProperty("accessToken").GetString()!;
+        var firstRefresh = initial.RootElement.GetProperty("refreshToken").GetString()!;
+
+        var secondLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email = "session-owner@example.test",
+            password = "a-long-test-password-123"
+        });
+        secondLogin.EnsureSuccessStatusCode();
+        using var second = JsonDocument.Parse(await secondLogin.Content.ReadAsStringAsync());
+        var secondRefresh = second.RootElement.GetProperty("refreshToken").GetString()!;
+
+        using var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/sessions");
+        list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        var listed = await client.SendAsync(list);
+        listed.EnsureSuccessStatusCode();
+        using var sessions = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());
+        Assert.Equal(2, sessions.RootElement.GetArrayLength());
+        var firstFamily = sessions.RootElement.EnumerateArray()
+            .Single(x => x.GetProperty("active").GetBoolean() &&
+                x.GetProperty("lastIpAddress").ValueKind == JsonValueKind.Null)
+            .GetProperty("familyId").GetGuid();
+
+        using var revoke = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/auth/sessions/{firstFamily}/revoke");
+        revoke.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(revoke)).StatusCode);
+
+        var revokedRefresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = firstRefresh });
+        Assert.Equal(HttpStatusCode.Unauthorized, revokedRefresh.StatusCode);
+        var otherSessionStillWorks = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = secondRefresh });
+        Assert.Equal(HttpStatusCode.OK, otherSessionStillWorks.StatusCode);
+
+        using var foreignRegistration = JsonDocument.Parse(await (await client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            tenantName = "Other Session Tenant",
+            email = "other-session-owner@example.test",
+            password = "a-long-test-password-123",
+            displayName = "Other Owner"
+        })).Content.ReadAsStringAsync());
+        var foreignToken = foreignRegistration.RootElement.GetProperty("accessToken").GetString()!;
+        using var foreignRevoke = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/auth/sessions/{firstFamily}/revoke");
+        foreignRevoke.Headers.Authorization = new AuthenticationHeaderValue("Bearer", foreignToken);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreignRevoke)).StatusCode);
+    }
+
+    [Fact]
     public async Task RefreshTokenRotatesOnceAndReplayRevokesTheTokenFamily()
     {
         using var factory = new ApiFactory();
