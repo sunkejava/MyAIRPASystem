@@ -12,6 +12,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<TaskApproval> TaskApprovals => Set<TaskApproval>();
     public DbSet<CredentialReference> CredentialReferences => Set<CredentialReference>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<RevokedAccessToken> RevokedAccessTokens => Set<RevokedAccessToken>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Tenant>().HasIndex(x => x.Code).IsUnique();
@@ -30,5 +31,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<RefreshToken>().HasIndex(x => new { x.FamilyId, x.RevokedAt });
         b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAt });
         b.Entity<RefreshToken>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<RevokedAccessToken>().HasKey(x => x.TokenId);
+        b.Entity<RevokedAccessToken>().HasIndex(x => x.ExpiresAt);
+        b.Entity<RevokedAccessToken>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
