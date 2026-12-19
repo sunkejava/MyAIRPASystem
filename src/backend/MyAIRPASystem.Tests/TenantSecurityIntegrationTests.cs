@@ -313,7 +313,6 @@ public sealed class TenantSecurityIntegrationTests
         });
         registration.EnsureSuccessStatusCode();
         using var initialJson = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
-        var accessToken = initialJson.RootElement.GetProperty("accessToken").GetString()!;
         var firstRefresh = initialJson.RootElement.GetProperty("refreshToken").GetString()!;
 
         var secondLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
