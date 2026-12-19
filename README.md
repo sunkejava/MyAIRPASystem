@@ -209,3 +209,8 @@ Access JWT 的 jti 会在服务端签发时生成。退出登录时，服务端�
 
 
 Worker lease safety now uses a unique LeaseId per atomic task claim. Heartbeats and completion checks are conditional on the same lease ID, so a delayed/stale worker cannot renew or overwrite a task that has been reclaimed by another worker. The SQLite upgrade adds LeaseId to existing task tables.
+
+
+## 执行产物
+
+Worker 会从适配器结果中的受控证据引用登记截图等产物元数据。产物存储在配置的 Browser:ArtifactsPath 下的 tenant/task 隔离目录；API 提供 GET /api/v1/tasks/{taskId}/artifacts 列表和 GET /api/v1/tasks/{taskId}/artifacts/{artifactId} 下载。登记时校验租户/任务目录前缀、扩展名、路径边界和文件大小，并保存 SHA-256；数据库不存储文件内容。当前还未实现产物保留期限、自动清理和外部对象存储。
