@@ -72,7 +72,7 @@ public sealed class AutomationAdapterTests
         var provider = new OpenAiCompatibleAgentProvider(new HttpClient(), configuration, NullLogger<OpenAiCompatibleAgentProvider>.Instance);
 
         Assert.True(provider.IsConfigured);
-        Assert.Equal("openai-compatible", provider.Key);
+        Assert.Equal("openai-compatible-primary", provider.Key);
     }
 
     [Fact]
