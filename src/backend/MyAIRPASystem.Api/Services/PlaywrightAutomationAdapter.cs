@@ -53,9 +53,12 @@ public sealed class PlaywrightAutomationAdapter(
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var target = action.Target;
+                var isHttpAbsolute = Uri.TryCreate(target, UriKind.Absolute, out var targetUri) &&
+                    (targetUri.Scheme == Uri.UriSchemeHttp || targetUri.Scheme == Uri.UriSchemeHttps);
                 if (action.Action.Equals("navigate", StringComparison.OrdinalIgnoreCase) &&
-                    !Uri.TryCreate(target, UriKind.Absolute, out _) &&
-                    Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri))
+                    !isHttpAbsolute &&
+                    Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) &&
+                    (baseUri.Scheme == Uri.UriSchemeHttp || baseUri.Scheme == Uri.UriSchemeHttps))
                     target = new Uri(baseUri, target).ToString();
                 var result = await browser.ActAsync(context.TenantId, context.TaskId,
                     new BrowserAction(action.Action, target, action.Value, context.Approved), cancellationToken);
