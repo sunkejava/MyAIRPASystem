@@ -157,3 +157,12 @@ Docker Compose 默认不启用 Playwright，也不预装浏览器二进制；需
 - Linux/Docker 默认返回 503，不会模拟或绕过硬件认证。
 
 当前实现覆盖 Windows 证书枚举和 RSA 挑战签名；具体厂商驱动兼容性、国密算法、证书链校验及业务系统签名协议仍需按目标 UKey/CA 厂商验证。
+
+## Windows 桌面 UI Automation（可选）
+
+Windows 构建会按条件引入 FlaUI UIA3；Linux/Docker 构建不会携带 Windows UIA 依赖。以交互式 Windows 用户运行 API/Worker，配置：
+
+    $env:Desktop__EnableUIA = "true"
+    $env:Desktop__AllowedProcessNames__0 = "notepad"
+
+在企业系统配置中选择 AdapterKey=windows-uia。执行计划需要指定 processName、AutomationId/Name 目标和 actions。执行器只附加到白名单中已经运行的进程，不会自行启动任意程序；密码类字段禁止普通填充，高风险操作必须审批。Windows 服务若运行在 Session 0，通常无法操作用户桌面，请使用交互式 Worker 会话。
