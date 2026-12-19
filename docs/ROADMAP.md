@@ -84,5 +84,5 @@
 - [ ] Tenant isolation/security regression suite (beyond adapter unit coverage)
 - [x] Docker Compose deployment, environment template, health probes and initial operations guide
 - [x] SQLite online backup/verification/restore utility, retention and restore runbook (automated restore drills and external artifact-volume backup remain open)
-- [x] CI green on commit e9e5808: 19 backend tests, 0 build warnings, NuGet/npm audits and both Docker image builds
+- [x] CI green on commit 611bdd3: 30 backend tests on Linux and Windows, 0 build warnings, NuGet audits on both targets, npm audit, Python backup tests, both Docker images, Nginx and Compose validation
 - [ ] Production TLS certificate automation, backup/restore drills and release automation
