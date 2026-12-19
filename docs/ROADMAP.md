@@ -15,7 +15,7 @@
 - [x] Initial login/register UI and authenticated API client
 - [x] Audit event entity and login/user-provisioning audit records
 - [x] Manual authentication challenge lifecycle (expiry, resolve, cancel) with audit records
-- [x] Task approval request/decision lifecycle; approval is required before a queued task resumes
+- [x] Explicit task approval request/decision lifecycle (approval is opt-in per task; policy-driven automatic gating remains open)
 - [x] Vault credential references store metadata/URI references only, never secret values
 - [ ] Complete audit coverage for all sensitive mutations and immutable audit policy
 - [ ] Formal EF Core migrations and upgrade tests (current SQLite compatibility DDL is an interim bridge)
@@ -26,7 +26,7 @@
 ## P2 — Automation runtime (planned)
 - [x] SQLite-backed queue polling and atomic queued-task claiming via BackgroundService
 - [x] Task lifecycle state fields and WaitingForConfiguration state
-- [ ] Retry/backoff, cancellation and worker lease recovery
+- [x] Exponential retry, manual retry, queued-task cancellation and expired worker-lease recovery (running-task cooperative cancellation remains open)
 - [x] Adapter SDK contract, capability registry and adapter discovery API
 - [x] Explicit opt-in dry-run adapter (no external side effects)
 - [ ] Signed adapter manifest, versioning and isolation
@@ -36,11 +36,11 @@
 - [ ] Screenshots, downloads, trace and replay
 
 ## P3 — Authentication orchestration (planned)
-- [ ] Auth challenge state machine and expiry policy
+- [x] Persisted auth challenge lifecycle with expiry, manual resolve and cancellation
 - [x] SMS/email/manual handoff provider contracts and persisted manual challenge lifecycle
-- [ ] QR and image/slider challenge provider contracts
+- [x] QR, image/slider, TOTP and manual challenge types supported by generic provider contract
 - [x] UKey, smart card and certificate adapter contract surface
-- [ ] Secret vault integration and credential references
+- [x] Tenant-scoped credential reference metadata API (vault backend and secret resolution remain open)
 
 ## P4 — Voice and agent (planned)
 - [x] Streaming speech-to-text provider contract
