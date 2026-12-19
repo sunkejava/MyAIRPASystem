@@ -66,7 +66,7 @@ await using (var scope = app.Services.CreateAsyncScope())
           "CreatedAt" TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS "IX_AuditEvents_TenantId_CreatedAt" ON "AuditEvents" ("TenantId", "CreatedAt");
-        """, ct: CancellationToken.None);
+        """, cancellationToken: CancellationToken.None);
 }
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "MyAIRPASystem.Api" }));
 
