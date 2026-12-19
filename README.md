@@ -217,3 +217,8 @@ Worker 会从适配器结果中的受控证据引用登记截图等产物元数�
 
 
 产物默认保留 90 天，可通过 Automation:ArtifactRetentionDays 调整（允许 7–3650 天）。后台清理任务按批次删除过期文件及对应元数据；无法安全解析的路径不会被用于文件删除。
+
+
+## JWT 签名密钥管理
+
+生产环境不要把 Jwt:SigningKey 写入 appsettings.json 或代码仓库。可使用部署平台注入的秘密配置，或挂载 Docker/Kubernetes Secret 文件并设置 MYAIRPA_JWT_SIGNING_KEY_FILE（或 Jwt:SigningKeyFile）。密钥至少 32 UTF-8 字节。支持 Jwt:SigningKeys:{keyId} 多密钥重叠验证和 Jwt:ActiveKeyId 指定当前签发密钥；轮换时先同时部署新旧密钥并将 ActiveKeyId 指向新密钥，等待最长 Access JWT 有效期后再移除旧密钥。服务不会输出密钥内容。
