@@ -25,7 +25,7 @@ jobs:
       - working-directory: src/frontend
         run: npm install
       - working-directory: src/frontend
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
       - working-directory: src/frontend
         run: npm run build
 
