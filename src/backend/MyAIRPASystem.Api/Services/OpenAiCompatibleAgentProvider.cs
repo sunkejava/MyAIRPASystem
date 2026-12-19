@@ -20,7 +20,8 @@ public sealed class OpenAiCompatibleAgentProvider : IAgentModelProvider
         _logger = logger;
         _key = configuration[$"{sectionName}:Key"] ??
             (sectionName == "Agent" ? "openai-compatible-primary" : sectionName.Replace(':', '-').ToLowerInvariant());
-        _model = configuration[$"{sectionName}:Model"] ?? configuration["Agent:Model"] ?? "qwen3.8-27b";
+        var configuredModel = configuration[$"{sectionName}:Model"];
+        _model = !string.IsNullOrWhiteSpace(configuredModel) ? configuredModel : configuration["Agent:Model"] ?? "qwen3.8-27b";
         _apiKey = configuration[$"{sectionName}:ApiKey"];
         var baseUrl = configuration[$"{sectionName}:BaseUrl"];
         if (string.IsNullOrWhiteSpace(baseUrl)) return;
