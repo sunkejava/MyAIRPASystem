@@ -14,6 +14,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore src/backend/MyAIRPASystem.sln
       - run: dotnet build src/backend/MyAIRPASystem.sln --no-restore --configuration Release
+      - run: dotnet test src/backend/MyAIRPASystem.sln --no-build --configuration Release
   frontend:
     runs-on: ubuntu-latest
     steps:
