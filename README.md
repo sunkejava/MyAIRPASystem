@@ -28,7 +28,7 @@ dotnet restore
 dotnet run --project MyAIRPASystem.Api
 ```
 
-首次注册接口只允许创建系统中的第一个 Owner：POST /api/v1/auth/register
+注册接口 POST /api/v1/auth/register 会创建独立租户及其首个 Owner；按来源 IP 限制注册频率
 ```json
 { "tenantName": "示例租户", "email": "owner@example.com", "password": "至少12位的强密码", "displayName": "系统所有者" }
 ```
@@ -48,4 +48,4 @@ npm run dev
 仓库按 P1-P7 路线持续交付。任务目前仍处于入队/运行时建设阶段；未配置的短信、CA/UKey、语音和模型服务不会被假报为已连接。SQLite 启动时执行兼容性幂等升级；生产部署应使用受控密钥、正式迁移流程、TLS、备份和外部密钥管理。
 
 ## 安全原则
-不绕过 MFA、验证码或 CA 安全控制。密码使用 PBKDF2 哈希；JWT 签名密钥必须通过环境变量或密钥管理服务注入。日志不得记录密码、验证码、私钥或完整令牌。首次注册仅开放给空库的第一个 Owner；后续用户由本租户 Owner/Admin 创建。
+不绕过 MFA、验证码或 CA 安全控制。密码使用 PBKDF2 哈希；JWT 签名密钥必须通过环境变量或密钥管理服务注入。日志不得记录密码、验证码、私钥或完整令牌。租户 Owner/Admin 可在本租户内创建 Admin、Operator、Viewer 用户；登录和注册接口均启用 IP 速率限制。
