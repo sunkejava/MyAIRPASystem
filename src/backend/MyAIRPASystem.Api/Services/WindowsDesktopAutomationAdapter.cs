@@ -19,12 +19,17 @@ public sealed class WindowsDesktopAutomationAdapter(
     public async Task<AutomationExecutionResult> ExecuteAsync(AutomationExecutionContext context, CancellationToken cancellationToken)
     {
         JsonDocument? document = null;
+        JsonDocument? configuration = null;
         try
         {
             try { document = JsonDocument.Parse(context.Instruction); }
             catch (JsonException) { return new AutomationExecutionResult("Failed", Error: "Windows UIA 适配器要求 Instruction 为 JSON 执行计划。"); }
             var root = document.RootElement;
+            try { configuration = JsonDocument.Parse(context.ConfigurationJson); }
+            catch (JsonException) { return new AutomationExecutionResult("Failed", Error: "企业系统配置不是有效 JSON。"); }
             var processName = root.TryGetProperty("processName", out var processElement) ? processElement.GetString() : null;
+            if (string.IsNullOrWhiteSpace(processName) && configuration.RootElement.TryGetProperty("processName", out var configuredProcess))
+                processName = configuredProcess.GetString();
             if (string.IsNullOrWhiteSpace(processName)) return new AutomationExecutionResult("Failed", Error: "执行计划必须指定 processName。");
             if (!root.TryGetProperty("actions", out var actionsElement) || actionsElement.ValueKind != JsonValueKind.Array || actionsElement.GetArrayLength() is 0 or > 30)
                 return new AutomationExecutionResult("Failed", Error: "执行计划必须包含 1 到 30 个 actions。");
@@ -68,6 +73,7 @@ public sealed class WindowsDesktopAutomationAdapter(
         finally
         {
             document?.Dispose();
+            configuration?.Dispose();
             await desktop.CloseAsync(context.TenantId, context.TaskId, CancellationToken.None);
         }
     }
