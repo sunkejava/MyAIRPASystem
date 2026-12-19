@@ -25,7 +25,10 @@ public static class TaskCheckpointWriter
         var id = Guid.NewGuid();
         var createdAt = DateTime.UtcNow;
 
-        // A single SQLite write statement serializes sequence allocation across API/Worker writers.
+        // Save task/audit changes and append the checkpoint in one transaction. The INSERT..SELECT
+        // serializes sequence allocation across API/Worker writers under SQLite's write lock.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "AutomationTaskCheckpoints"
                 ("Id", "TenantId", "TaskId", "Sequence", "Stage", "Status", "PayloadSha256", "CreatedAt")
@@ -34,5 +37,6 @@ public static class TaskCheckpointWriter
             FROM "AutomationTaskCheckpoints"
             WHERE "TaskId" = {task.Id} AND "TenantId" = {task.TenantId}
             """, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }
