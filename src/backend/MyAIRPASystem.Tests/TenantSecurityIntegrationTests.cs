@@ -169,6 +169,69 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task AuthenticationChallengeCanBeResolvedWithoutSendingOtpToApi()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerToken = await RegisterAsync(client, "Challenge Tenant", "challenge-owner@example.test");
+
+        using var createCompany = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies")
+        {
+            Content = JsonContent.Create(new { name = "Challenge Company" })
+        };
+        createCompany.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var companyResponse = await client.SendAsync(createCompany);
+        companyResponse.EnsureSuccessStatusCode();
+        using var companyJson = JsonDocument.Parse(await companyResponse.Content.ReadAsStringAsync());
+        var companyId = companyJson.RootElement.GetProperty("id").GetGuid();
+
+        using var createSystem = new HttpRequestMessage(HttpMethod.Post, "/api/v1/systems")
+        {
+            Content = JsonContent.Create(new { companyId, name = "Portal", adapterKey = "dry-run" })
+        };
+        createSystem.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var systemResponse = await client.SendAsync(createSystem);
+        systemResponse.EnsureSuccessStatusCode();
+        using var systemJson = JsonDocument.Parse(await systemResponse.Content.ReadAsStringAsync());
+        var systemId = systemJson.RootElement.GetProperty("id").GetGuid();
+
+        using var createTask = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tasks")
+        {
+            Content = JsonContent.Create(new { companyId, instruction = "登录后查询记录" })
+        };
+        createTask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var taskResponse = await client.SendAsync(createTask);
+        Assert.Equal(HttpStatusCode.Accepted, taskResponse.StatusCode);
+        using var taskJson = JsonDocument.Parse(await taskResponse.Content.ReadAsStringAsync());
+        var taskId = taskJson.RootElement.GetProperty("id").GetGuid();
+
+        using var createChallenge = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth-challenges")
+        {
+            Content = JsonContent.Create(new
+            {
+                companyId, systemId, taskId, type = "SmsOtp",
+                displayMessage = "请在目标系统完成短信验证",
+                providerKey = "manual", expiresInMinutes = 10
+            })
+        };
+        createChallenge.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var challengeResponse = await client.SendAsync(createChallenge);
+        Assert.Equal(HttpStatusCode.Created, challengeResponse.StatusCode);
+        using var challengeJson = JsonDocument.Parse(await challengeResponse.Content.ReadAsStringAsync());
+        var challengeId = challengeJson.RootElement.GetProperty("id").GetGuid();
+
+        using var resolve = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/auth-challenges/{challengeId}/resolve")
+        {
+            Content = JsonContent.Create(new { userConfirmed = true })
+        };
+        resolve.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var resolved = await client.SendAsync(resolve);
+        resolved.EnsureSuccessStatusCode();
+        using var resolvedJson = JsonDocument.Parse(await resolved.Content.ReadAsStringAsync());
+        Assert.Equal("Resolved", resolvedJson.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task RequesterCannotApproveTheirOwnTask()
     {
         using var factory = new ApiFactory();
