@@ -56,6 +56,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await SqliteSchemaUpgrade.EnsureTaskLifecycleColumnsAsync(db, CancellationToken.None);
     // Idempotent SQLite upgrade for databases created by the original MVP (EnsureCreated does not evolve schemas).
     await db.Database.ExecuteSqlRawAsync("""
         CREATE TABLE IF NOT EXISTS "Users" (
