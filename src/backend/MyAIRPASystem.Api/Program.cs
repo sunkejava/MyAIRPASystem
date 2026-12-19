@@ -26,6 +26,7 @@ if (builder.Configuration.GetValue<bool>("Browser:EnablePlaywright") &&
     builder.Services.AddSingleton<IAutomationSystemAdapter, PlaywrightAutomationAdapter>();
 }
 builder.Services.AddHostedService<AutomationWorker>();
+builder.Services.AddHostedService<ArtifactRetentionWorker>();
 builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
