@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workflow, ShieldCheck } from 'lucide-vue-next'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workflow, ShieldCheck, Mic, Volume2 } from 'lucide-vue-next'
 type User={userId:string;tenantId:string;email:string;role:string}
 type Company={id:string;name:string}
 type Task={id:string;instruction:string;status:string;createdAt:string;traceId:string}
@@ -13,6 +13,9 @@ const user=ref<User|null>(null),companies=ref<Company[]>([]),systems=ref<System[
 const email=ref(''),password=ref(''),tenantName=ref(''),displayName=ref(''),companyName=ref('')
 const instruction=ref(''),companyId=ref(''),systemId=ref(''),systemName=ref(''),adapterKey=ref('dry-run'),mode=ref<'login'|'register'>('login'),busy=ref(false),error=ref(''),active=ref('overview')
 const ready=computed(()=>!!token.value&&!!user.value)
+const recording=ref(false)
+let recorder:MediaRecorder|null=null
+let audioChunks:Blob[]=[]
 const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${token.value}`})
 async function apiCall(path:string,init:RequestInit={}) {
  const r=await fetch(`${api}${path}`,{...init,headers:{...headers(),...(init.headers||{})}})
@@ -43,7 +46,47 @@ async function createSystem(){try{await apiCall('/api/v1/systems',{method:'POST'
 async function loadTasks(){tasks.value=await apiCall('/api/v1/tasks')}
 async function createCompany(){try{await apiCall('/api/v1/companies',{method:'POST',body:JSON.stringify({name:companyName.value})});companyName.value='';await loadCompanies()}catch(e){error.value=e instanceof Error?e.message:'创建失败'}}
 async function dispatch(){try{await apiCall('/api/v1/tasks',{method:'POST',body:JSON.stringify({companyId:companyId.value,systemId:systemId.value||null,instruction:instruction.value,inputMode:'Text'})});instruction.value='';await loadTasks()}catch(e){error.value=e instanceof Error?e.message:'派发失败'}}
+async function toggleRecording(){
+ if(recording.value&&recorder){recorder.stop();recording.value=false;return}
+ error.value=''
+ try{
+  if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined')throw new Error('当前浏览器不支持麦克风录音')
+  if(!MediaRecorder.isTypeSupported('audio/webm'))throw new Error('当前浏览器不支持 WebM 音频录制')
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true})
+  audioChunks=[]
+  recorder=new MediaRecorder(stream,{mimeType:'audio/webm'})
+  recorder.ondataavailable=e=>{if(e.data.size)audioChunks.push(e.data)}
+  recorder.onstop=async()=>{
+   stream.getTracks().forEach(track=>track.stop())
+   const blob=new Blob(audioChunks,{type:'audio/webm'})
+   if(!blob.size)return
+   try{
+    const response=await fetch(api+'/api/v1/voice/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+token.value,'Content-Type':'audio/webm'},body:blob})
+    if(!response.ok){let message='语音识别失败';try{const body=await response.json();message=body.detail||body.message||message}catch{};throw new Error(message)}
+    const result=await response.json()
+    if(result.text)instruction.value=result.text
+    else throw new Error('没有识别到语音内容')
+   }catch(e){error.value=e instanceof Error?e.message:'语音识别失败'}
+  }
+  recorder.start()
+  recording.value=true
+ }catch(e){error.value=e instanceof Error?e.message:'无法启动麦克风'}
+}
+async function speakInstruction(){
+ if(!instruction.value.trim())return
+ try{
+  const response=await fetch(api+'/api/v1/voice/speech',{method:'POST',headers:headers(),body:JSON.stringify({text:instruction.value})})
+  if(!response.ok)throw new Error('语音合成失败或尚未配置语音服务')
+  const url=URL.createObjectURL(await response.blob())
+  const audio=new Audio(url)
+  audio.onended=()=>URL.revokeObjectURL(url)
+  audio.onerror=()=>URL.revokeObjectURL(url)
+  await audio.play()
+ }catch(e){error.value=e instanceof Error?e.message:'语音合成失败'}
+}
+
 onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
+onUnmounted(()=>{if(recorder?.state==='recording')recorder.stop()})
 </script>
 <template>
 <div v-if="!ready" class="auth-shell"><form class="auth-card" @submit.prevent="auth">
@@ -70,7 +113,7 @@ onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
  <section class="dispatch card"><div class="section-heading"><div><span class="eyebrow">NEW AUTOMATION</span><h3>派发新任务</h3></div><span class="hint">租户范围由服务端身份验证决定</span></div>
  <div class="scope"><label>目标企业<select v-model="companyId" @change="loadSystems"><option value="" disabled>请选择企业</option><option v-for="c in companies" :key="c.id" :value="c.id">{{c.name}}</option></select></label></div>
  <textarea v-model="instruction" placeholder="例如：登录 A 系统，查询本月社保缴纳记录并下载报表……"></textarea>
- <div class="composer-foot"><span class="hint">高风险操作将在执行前请求确认</span><button class="primary" :disabled="!instruction.trim()||!companyId" @click="dispatch"><Plus :size="17"/>派发任务</button></div></section>
+ <div class="composer-foot"><span class="hint">高风险操作将在执行前请求确认</span><button class="text-button" :disabled="!companyId" @click="toggleRecording"><Mic :size="16"/>{{recording?'停止录音':'语音输入'}}</button><button class="text-button" :disabled="!instruction.trim()" @click="speakInstruction"><Volume2 :size="16"/>朗读</button><button class="primary" :disabled="!instruction.trim()||!companyId" @click="dispatch"><Plus :size="17"/>派发任务</button></div></section>
  <section class="stats"><div class="stat card"><span>任务总数</span><b>{{tasks.length}}</b><small>最近 100 条</small></div><div class="stat card"><span>执行中</span><b>{{tasks.filter(t=>t.status==='Running').length}}</b><small>实时状态</small></div><div class="stat card"><span>已完成</span><b>{{tasks.filter(t=>t.status==='Succeeded').length}}</b><small>成功任务</small></div><div class="stat card"><span>企业数量</span><b>{{companies.length}}</b><small>当前租户范围</small></div></section>
  <section v-if="active==='security'" class="card task-panel"><div class="section-heading"><h3>待处理审批</h3><button class="text-button" @click="loadSecurity"><RefreshCw :size="15"/>刷新</button></div>
  <div v-for="a in approvals.filter(x=>x.status==='Pending')" :key="a.id" class="task-row"><div class="task-info"><b>{{a.reason}}</b><small>任务 {{a.taskId}} · {{new Date(a.createdAt).toLocaleString()}}</small></div><span class="status">{{a.status}}</span><div v-if="['Owner','Admin'].includes(user?.role||'')" class="task-actions"><button class="text-button" @click="decideApproval(a.id,'Approved')">批准</button><button class="text-button" @click="decideApproval(a.id,'Rejected')">拒绝</button></div></div>
