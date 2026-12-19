@@ -39,6 +39,8 @@ public sealed class JwtSigningKeyRing : IJwtSigningKeyRing
             AddKey(keys, configuration["Jwt:ActiveKeyId"] ?? "primary", value);
         }
 
+        if (keys.Count == 0)
+            throw new InvalidOperationException("Configure Jwt:SigningKey, Jwt:SigningKeyFile or Jwt:SigningKeys.");
         ActiveKeyId = configuration["Jwt:ActiveKeyId"] ?? keys.Keys.First();
         if (!keys.TryGetValue(ActiveKeyId, out var active))
             throw new InvalidOperationException($"Jwt:ActiveKeyId '{ActiveKeyId}' does not exist in Jwt:SigningKeys.");
