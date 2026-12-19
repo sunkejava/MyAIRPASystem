@@ -4,13 +4,15 @@ using MyAIRPASystem.Api.Data;
 
 namespace MyAIRPASystem.Api.Services;
 
-public sealed record RefreshTokenRotation(AppUser User, string RefreshToken);
+public sealed record IssuedRefreshToken(string Token, Guid FamilyId);
+public sealed record RefreshTokenRotation(AppUser User, string RefreshToken, Guid FamilyId);
 
 public interface IRefreshTokenService
 {
-    Task<string> IssueAsync(AppUser user, string? ipAddress, CancellationToken cancellationToken);
+    Task<IssuedRefreshToken> IssueAsync(AppUser user, string? ipAddress, CancellationToken cancellationToken);
     Task<RefreshTokenRotation?> RotateAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken);
     Task RevokeAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken);
+    Task<bool> IsFamilyRevokedAsync(Guid userId, Guid familyId, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -19,14 +21,14 @@ public interface IRefreshTokenService
 /// </summary>
 public sealed class RefreshTokenService(AppDbContext db, IConfiguration configuration) : IRefreshTokenService
 {
-    public async Task<string> IssueAsync(AppUser user, string? ipAddress, CancellationToken cancellationToken)
+    public async Task<IssuedRefreshToken> IssueAsync(AppUser user, string? ipAddress, CancellationToken cancellationToken)
     {
         var token = CreateOpaqueToken();
         var familyId = Guid.NewGuid();
         db.RefreshTokens.Add(CreateRecord(user.Id, familyId, token, ipAddress));
         db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.refresh_token_issued", ResourceType = "RefreshTokenFamily", ResourceId = familyId.ToString(), IpAddress = ipAddress });
         await db.SaveChangesAsync(cancellationToken);
-        return token;
+        return new IssuedRefreshToken(token, familyId);
     }
 
     public async Task<RefreshTokenRotation?> RotateAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken)
@@ -76,7 +78,7 @@ public sealed class RefreshTokenService(AppDbContext db, IConfiguration configur
         db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.refresh_token_rotated", ResourceType = "RefreshTokenFamily", ResourceId = stored.FamilyId.ToString(), IpAddress = ipAddress });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new RefreshTokenRotation(user, replacement);
+        return new RefreshTokenRotation(user, replacement, stored.FamilyId);
     }
 
     public async Task RevokeAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken)
@@ -93,6 +95,12 @@ public sealed class RefreshTokenService(AppDbContext db, IConfiguration configur
             db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.refresh_token_revoked", ResourceType = "RefreshTokenFamily", ResourceId = stored.FamilyId.ToString(), IpAddress = ipAddress });
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    public Task<bool> IsFamilyRevokedAsync(Guid userId, Guid familyId, CancellationToken cancellationToken) =>
+        db.RefreshTokens.AsNoTracking().AnyAsync(
+            x => x.UserId == userId && x.FamilyId == familyId && x.RevokedAt == null,
+            cancellationToken).ContinueWith(task => !task.Result, cancellationToken,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     private async Task RevokeAllActiveAsync(Guid familyId, string? ipAddress, DateTime now, CancellationToken cancellationToken)
     {
