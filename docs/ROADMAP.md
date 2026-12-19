@@ -27,7 +27,7 @@
 - [x] Integration tests for tenant isolation, cross-tenant system creation, role enforcement, registration and login
 - [x] Login/register IP rate limiting
 - [x] Hashed opaque refresh tokens, single-use rotation, per-session-family replay revocation, logout and immediate Access JWT revocation by jti
-- [x] Authenticated session inventory and per-session-family refresh-token revocation (API + cross-user/session-isolation integration tests; CI Run #445 passed; access JWTs issued to the revoked family remain valid until expiry and are documented as a remaining hardening item)
+- [x] Authenticated session inventory and per-session-family revocation (API + cross-user/session-isolation integration tests; CI Run #445 passed; access JWTs carry a session-family claim and are rejected immediately after family revocation, verified by CI Run #474; legacy pre-deployment JWTs without the claim remain valid only until expiry)
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 - [x] Mounted-secret JWT signing key source, minimum-strength validation and overlapping key-id rotation/verification
 - [ ] Managed cloud secret-provider integration, secure HttpOnly refresh-token cookie/CSRF deployment profile and formal rotation runbook
@@ -86,7 +86,7 @@
 - [x] System/adapter management UI
 - [x] Approval and authentication challenge center; task retry/cancel/approval controls
 - [x] Task detail with execution checkpoints, result and artifact downloads; authentication challenge confirmation/cancellation UI (CI Run #461 passed; live challenge push and deterministic action replay remain open)
-- [x] Initial audit, user listing/creation and authentication challenge management UI (CI Run #456 passed; user role/enable editing and advanced audit filters remain open)
+- [x] Audit and tenant user management UI (list/create users, Owner-only role and enable/disable controls, audit event view; CI Run #468 passed; advanced audit filters and user invitation/reset flows remain open)
 - [x] Browser microphone capture, transcription-to-task input and TTS playback controls
 - [x] Tenant-scoped SignalR task status push and frontend reconnect handling
 - [ ] Streaming partial transcription UI
