@@ -392,6 +392,14 @@ public sealed class TenantSecurityIntegrationTests
 
         var operatorId = await CreateMember("managed-operator@example.test", "Operator");
         await CreateMember("managed-admin@example.test", "Admin");
+        var operatorLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email = "managed-operator@example.test",
+            password = "a-long-test-password-123"
+        });
+        operatorLogin.EnsureSuccessStatusCode();
+        using var operatorJson = JsonDocument.Parse(await operatorLogin.Content.ReadAsStringAsync());
+        var operatorAccessToken = operatorJson.RootElement.GetProperty("accessToken").GetString()!;
 
         var adminLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
         {
@@ -429,14 +437,28 @@ public sealed class TenantSecurityIntegrationTests
 
         using var ownerUpdate = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{operatorId}/access")
         {
-            Content = JsonContent.Create(new { role = "Viewer", enabled = false })
+            Content = JsonContent.Create(new { role = "Viewer", enabled = true })
         };
         ownerUpdate.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
         var updated = await client.SendAsync(ownerUpdate);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         using var updatedJson = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
         Assert.Equal("Viewer", updatedJson.RootElement.GetProperty("role").GetString());
-        Assert.False(updatedJson.RootElement.GetProperty("enabled").GetBoolean());
+        Assert.True(updatedJson.RootElement.GetProperty("enabled").GetBoolean());
+
+        using var staleRoleToken = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        staleRoleToken.Headers.Authorization = new AuthenticationHeaderValue("Bearer", operatorAccessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(staleRoleToken)).StatusCode);
+
+        using var disableMember = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{operatorId}/access")
+        {
+            Content = JsonContent.Create(new { role = "Viewer", enabled = false })
+        };
+        disableMember.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var disabled = await client.SendAsync(disableMember);
+        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
+        using var disabledJson = JsonDocument.Parse(await disabled.Content.ReadAsStringAsync());
+        Assert.False(disabledJson.RootElement.GetProperty("enabled").GetBoolean());
 
         var disabledLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
         {
