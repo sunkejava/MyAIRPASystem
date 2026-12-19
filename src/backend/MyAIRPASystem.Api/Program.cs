@@ -349,6 +349,26 @@ api.MapPost("/users", async (CreateUserRequest request, ClaimsPrincipal principa
     await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/users/{user.Id}", new UserSummary(user.Id, user.Email, user.DisplayName, user.Role, user.Enabled, user.CreatedAt));
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
+api.MapPut("/users/{userId:guid}/access", async (Guid userId, UpdateUserAccessRequest request, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+{
+    var actorId = principal.GetUserId();
+    if (userId == actorId) return Results.Conflict(new { message = "不能通过此接口修改自己的角色或启用状态。" });
+    var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.TenantId == principal.GetTenantId(), ct);
+    if (user is null) return Results.NotFound();
+    if (user.Role == "Owner") return Results.Conflict(new { message = "租户 Owner 账号受保护，不能通过成员管理接口修改。" });
+    var role = request.Role?.Trim();
+    if (role is not ("Admin" or "Operator" or "Viewer"))
+        return Results.BadRequest(new { message = "角色仅允许 Admin、Operator、Viewer。" });
+    user.Role = role;
+    user.Enabled = request.Enabled;
+    db.AuditEvents.Add(new AuditEvent
+    {
+        TenantId = user.TenantId, ActorUserId = actorId, Action = "user.access_updated",
+        ResourceType = "User", ResourceId = user.Id.ToString()
+    });
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new UserSummary(user.Id, user.Email, user.DisplayName, user.Role, user.Enabled, user.CreatedAt));
+}).RequireAuthorization(policy => policy.RequireRole("Owner"));
 api.MapGet("/audit", async (ClaimsPrincipal principal, AppDbContext db, int? take, CancellationToken ct) =>
     Results.Ok(await db.AuditEvents.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId())
         .OrderByDescending(x => x.CreatedAt).Take(Math.Clamp(take ?? 50, 1, 200)).ToListAsync(ct)))
@@ -452,6 +472,7 @@ app.Run();
 public sealed record ConfigureTaskRequest(Guid SystemId);
 public sealed record UserSummary(Guid Id, string Email, string DisplayName, string Role, bool Enabled, DateTime CreatedAt);
 public sealed record CreateUserRequest(string Email, string Password, string? DisplayName, string? Role);
+public sealed record UpdateUserAccessRequest(string Role, bool Enabled);
 public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
 public sealed record LoginRequest(string Email, string Password);
 public sealed record RefreshRequest(string RefreshToken);
