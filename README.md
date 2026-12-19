@@ -183,3 +183,5 @@ Docker Compose 部署可在仓库根目录执行 `bash scripts/backup-sqlite.sh`
 ## 企业系统适配器配置
 
 Owner/Admin 可调用 `PUT /api/v1/systems/{systemId}/configuration` 为企业系统设置非敏感 JSON 配置；系统配置会随执行上下文传递给适配器。配置中的常见密码、Token、PIN、OTP、Cookie、私钥等字段会被拒绝。凭据必须保存在外部 Vault，并通过同租户/企业的 credentialReferenceId 引用。字段约束和 SDK 说明见 [docs/ADAPTER-SDK.md](docs/ADAPTER-SDK.md)。
+
+如果直接管理宿主机上的 SQLite 文件，也可使用 `python scripts/sqlite_backup.py backup --database <db-file> --output-dir backups --keep-days 30`、`verify --backup-file <backup-file>` 和 `restore --backup-file <backup-file> --database <db-file> --force`。恢复会先保留原数据库快照；Docker 命名卷部署优先使用上面的 Compose 包装脚本。
