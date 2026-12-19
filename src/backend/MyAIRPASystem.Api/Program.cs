@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using MyAIRPASystem.Api;
 using MyAIRPASystem.Api.Data;
 using MyAIRPASystem.Api.Services;
 
