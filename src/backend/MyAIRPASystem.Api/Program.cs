@@ -85,6 +85,8 @@ await using (var scope = app.Services.CreateAsyncScope())
           "CreatedAt" TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS "IX_AuditEvents_TenantId_CreatedAt" ON "AuditEvents" ("TenantId", "CreatedAt");
+        CREATE TRIGGER IF NOT EXISTS "TR_AuditEvents_NoUpdate" BEFORE UPDATE ON "AuditEvents" BEGIN SELECT RAISE(ABORT, 'AuditEvents is append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS "TR_AuditEvents_NoDelete" BEFORE DELETE ON "AuditEvents" BEGIN SELECT RAISE(ABORT, 'AuditEvents is append-only'); END;
 
         CREATE TABLE IF NOT EXISTS "AuthChallenges" (
           "Id" TEXT NOT NULL CONSTRAINT "PK_AuthChallenges" PRIMARY KEY,
@@ -176,7 +178,9 @@ api.MapPost("/companies", async (CreateCompanyRequest request, ClaimsPrincipal p
 {
     if (string.IsNullOrWhiteSpace(request.Name)) return Results.BadRequest(new { message = "企业名称不能为空" });
     var entity = new Company { TenantId = principal.GetTenantId(), Name = request.Name.Trim(), Code = string.IsNullOrWhiteSpace(request.Code) ? Guid.NewGuid().ToString("N")[..8] : request.Code.Trim() };
-    db.Companies.Add(entity); await db.SaveChangesAsync(ct);
+    db.Companies.Add(entity);
+    db.AuditEvents.Add(new AuditEvent { TenantId = entity.TenantId, ActorUserId = principal.GetUserId(), Action = "company.created", ResourceType = "Company", ResourceId = entity.Id.ToString() });
+    await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/companies/{entity.Id}", entity);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
 api.MapGet("/systems", async (Guid companyId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
@@ -186,7 +190,9 @@ api.MapPost("/systems", async (CreateSystemRequest request, ClaimsPrincipal prin
     if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.AdapterKey)) return Results.BadRequest();
     if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId && x.TenantId == principal.GetTenantId(), ct)) return Results.NotFound(new { message = "企业不存在" });
     var entity = new AutomationSystem { CompanyId = request.CompanyId, Name = request.Name.Trim(), Code = string.IsNullOrWhiteSpace(request.Code) ? Guid.NewGuid().ToString("N")[..8] : request.Code.Trim(), AdapterKey = request.AdapterKey.Trim() };
-    db.Systems.Add(entity); await db.SaveChangesAsync(ct);
+    db.Systems.Add(entity);
+    db.AuditEvents.Add(new AuditEvent { TenantId = principal.GetTenantId(), ActorUserId = principal.GetUserId(), Action = "system.created", ResourceType = "AutomationSystem", ResourceId = entity.Id.ToString() });
+    await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/systems/{entity.Id}", entity);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
 api.MapGet("/adapters", (IAutomationAdapterRegistry registry) =>
@@ -202,6 +208,7 @@ api.MapPost("/tasks/{taskId:guid}/configure", async (Guid taskId, ConfigureTaskR
     if (task.Status == "WaitingForConfiguration") task.Status = "Queued";
     task.LastError = null;
     task.CompletedAt = null;
+    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.configured", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
     await db.SaveChangesAsync(ct);
     return Results.Ok(task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
@@ -214,6 +221,8 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
     if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId && x.TenantId == tenantId, ct)) return Results.NotFound(new { message = "企业不存在" });
     if (request.SystemId.HasValue && !await db.Systems.AnyAsync(x => x.Id == request.SystemId && x.CompanyId == request.CompanyId, ct)) return Results.BadRequest(new { message = "自动化系统不属于指定企业" });
     var task = await dispatcher.DispatchAsync(new CreateTaskRequest(tenantId, request.CompanyId, request.SystemId, request.Instruction, request.InputMode), ct);
+    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.created", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
+    await db.SaveChangesAsync(ct);
     return Results.Accepted($"/api/v1/tasks/{task.Id}", task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 app.MapWorkflowEndpoints();
