@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { HubConnection, HubConnectionBuilder } from '@microsoft/signalr'
 import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workflow, ShieldCheck, Mic, Volume2, Sparkles } from 'lucide-vue-next'
 type User={userId:string;tenantId:string;email:string;role:string}
 type Company={id:string;name:string}
@@ -18,6 +19,7 @@ const requiresApproval=ref(false)
 const planning=ref(false)
 let recorder:MediaRecorder|null=null
 let audioChunks:Blob[]=[]
+let hubConnection:HubConnection|null=null
 const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${token.value}`})
 async function apiCall(path:string,init:RequestInit={}) {
  const r=await fetch(`${api}${path}`,{...init,headers:{...headers(),...(init.headers||{})}})
@@ -35,8 +37,10 @@ async function auth(){
   token.value=(await r.json()).accessToken;sessionStorage.setItem('myairpa_token',token.value);await load()
  }catch(e){error.value=e instanceof Error?e.message:'认证失败'}finally{busy.value=false}
 }
-function logout(){token.value='';user.value=null;companies.value=[];tasks.value=[];sessionStorage.removeItem('myairpa_token')}
-async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks(),loadSecurity()])}
+function logout(){void stopHub();token.value='';user.value=null;companies.value=[];tasks.value=[];sessionStorage.removeItem('myairpa_token')}
+async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks(),loadSecurity()]);await connectHub()}
+async function connectHub(){if(!token.value)return;await stopHub();const connection=new HubConnectionBuilder().withUrl(api+'/hubs/tasks',{accessTokenFactory:()=>token.value}).withAutomaticReconnect([0,2000,10000,30000]).build();connection.on('taskUpdated',()=>{void loadTasks()});connection.onreconnected(()=>{void loadTasks()});hubConnection=connection;try{await connection.start()}catch{hubConnection=null}}
+async function stopHub(){if(hubConnection){const current=hubConnection;hubConnection=null;try{await current.stop()}catch{}}}
 async function loadSecurity(){const [a,c]=await Promise.all([apiCall('/api/v1/approvals'),apiCall('/api/v1/auth-challenges')]);approvals.value=a;challenges.value=c}
 async function requestApproval(taskId:string){try{await apiCall(`/api/v1/tasks/${taskId}/approvals`,{method:'POST',body:JSON.stringify({reason:'需要人工审批后继续执行'})});await Promise.all([loadTasks(),loadSecurity()])}catch(e){error.value=e instanceof Error?e.message:'申请审批失败'}}
 async function decideApproval(id:string,decision:'Approved'|'Rejected'){try{await apiCall(`/api/v1/approvals/${id}/decision`,{method:'POST',body:JSON.stringify({decision})});await Promise.all([loadTasks(),loadSecurity()])}catch(e){error.value=e instanceof Error?e.message:'审批操作失败'}}
@@ -101,7 +105,7 @@ async function speakInstruction(){
 }
 
 onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
-onUnmounted(()=>{if(recorder?.state==='recording')recorder.stop()})
+onUnmounted(()=>{if(recorder?.state==='recording')recorder.stop();void stopHub()})
 </script>
 <template>
 <div v-if="!ready" class="auth-shell"><form class="auth-card" @submit.prevent="auth">
