@@ -10,6 +10,8 @@ type Approval={id:string;taskId:string;reason:string;status:string;createdAt:str
 type Challenge={id:string;type:string;status:string;displayMessage:string;expiresAt:string;createdAt:string}
 const api=import.meta.env.VITE_API_BASE_URL||''
 const token=ref(sessionStorage.getItem('myairpa_token')||'')
+const refreshToken=ref(sessionStorage.getItem('myairpa_refresh')||'')
+let refreshInFlight:Promise<boolean>|null=null
 const user=ref<User|null>(null),companies=ref<Company[]>([]),systems=ref<System[]>([]),tasks=ref<Task[]>([]),approvals=ref<Approval[]>([]),challenges=ref<Challenge[]>([])
 const email=ref(''),password=ref(''),tenantName=ref(''),displayName=ref(''),companyName=ref('')
 const instruction=ref(''),companyId=ref(''),systemId=ref(''),systemName=ref(''),adapterKey=ref('dry-run'),mode=ref<'login'|'register'>('login'),busy=ref(false),error=ref(''),active=ref('overview')
@@ -21,9 +23,30 @@ let recorder:MediaRecorder|null=null
 let audioChunks:Blob[]=[]
 let hubConnection:HubConnection|null=null
 const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${token.value}`})
-async function apiCall(path:string,init:RequestInit={}) {
- const r=await fetch(`${api}${path}`,{...init,headers:{...headers(),...(init.headers||{})}})
- if(r.status===401){logout();throw new Error('登录已过期')}
+async function renewSession():Promise<boolean>{
+ if(!refreshToken.value)return false
+ if(!refreshInFlight){
+  refreshInFlight=(async()=>{
+   try{
+    const response=await fetch(`${api}/api/v1/auth/refresh`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:refreshToken.value})})
+    if(!response.ok)return false
+    const result=await response.json()
+    token.value=result.accessToken
+    refreshToken.value=result.refreshToken
+    sessionStorage.setItem('myairpa_token',token.value)
+    sessionStorage.setItem('myairpa_refresh',refreshToken.value)
+    return true
+   }catch{return false}
+   finally{refreshInFlight=null}
+  })()
+ }
+ return refreshInFlight
+}
+async function apiCall(path:string,init:RequestInit={},allowRefresh=true) {
+ const request=()=>fetch(`${api}${path}`,{...init,headers:{...headers(),...(init.headers||{})}})
+ let r=await request()
+ if(r.status===401&&allowRefresh&&path!=='/api/v1/auth/refresh'&&await renewSession())r=await request()
+ if(r.status===401){clearSession();throw new Error('登录已过期，请重新登录')}
  if(!r.ok){let m=`请求失败（${r.status}）`;try{m=(await r.json()).message||m}catch{};throw new Error(m)}
  return r.status===204?null:r.json()
 }
@@ -34,10 +57,17 @@ async function auth(){
   const body=mode.value==='login'?{email:email.value,password:password.value}:{tenantName:tenantName.value,email:email.value,password:password.value,displayName:displayName.value}
   const r=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   if(!r.ok){let m='认证失败';try{m=(await r.json()).message||m}catch{};throw new Error(m)}
-  token.value=(await r.json()).accessToken;sessionStorage.setItem('myairpa_token',token.value);await load()
+  const result=await r.json();token.value=result.accessToken;refreshToken.value=result.refreshToken||'';sessionStorage.setItem('myairpa_token',token.value);sessionStorage.setItem('myairpa_refresh',refreshToken.value);await load()
  }catch(e){error.value=e instanceof Error?e.message:'认证失败'}finally{busy.value=false}
 }
-function logout(){void stopHub();token.value='';user.value=null;companies.value=[];tasks.value=[];sessionStorage.removeItem('myairpa_token')}
+async function logout(){
+ const currentRefresh=refreshToken.value,currentAccess=token.value
+ if(currentRefresh&&currentAccess){
+  try{await fetch(`${api}/api/v1/auth/logout`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${currentAccess}`},body:JSON.stringify({refreshToken:currentRefresh})})}catch{}
+ }
+ clearSession()
+}
+function clearSession(){void stopHub();token.value='';refreshToken.value='';user.value=null;companies.value=[];systems.value=[];tasks.value=[];approvals.value=[];challenges.value=[];sessionStorage.removeItem('myairpa_token');sessionStorage.removeItem('myairpa_refresh')}
 async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks(),loadSecurity()]);await connectHub()}
 async function connectHub(){if(!token.value)return;await stopHub();const connection=new HubConnectionBuilder().withUrl(api+'/hubs/tasks',{accessTokenFactory:()=>token.value}).withAutomaticReconnect([0,2000,10000,30000]).build();connection.on('taskUpdated',()=>{void loadTasks()});connection.onreconnected(()=>{void loadTasks()});hubConnection=connection;try{await connection.start()}catch{hubConnection=null}}
 async function stopHub(){if(hubConnection){const current=hubConnection;hubConnection=null;try{await current.stop()}catch{}}}
