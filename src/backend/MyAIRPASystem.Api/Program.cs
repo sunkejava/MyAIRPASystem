@@ -232,3 +232,5 @@ internal static class ClaimsPrincipalExtensions
     public static Guid GetTenantId(this ClaimsPrincipal principal) =>
         Guid.TryParse(principal.FindFirstValue("tenant_id"), out var id) ? id : throw new UnauthorizedAccessException("Token 缺少租户声明");
 }
+
+public partial class Program { }
