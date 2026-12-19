@@ -2,7 +2,13 @@ using MyAIRPASystem.Api.Data;
 namespace MyAIRPASystem.Api.Services;
 
 public sealed record AdapterCapability(string Key, string Description, bool RequiresHumanApproval = false);
-public sealed record AutomationExecutionContext(Guid TenantId, Guid CompanyId, Guid SystemId, Guid TaskId, string TraceId, string Instruction, bool Approved = false, string ConfigurationJson = "{}", ICredentialResolver? CredentialResolver = null);
+public interface IExecutionCheckpointSink
+{
+    /// <summary>Append a metadata-only checkpoint. Payload is hashed by the implementation and must never be persisted as plaintext.</summary>
+    Task AppendAsync(Guid tenantId, Guid taskId, string stage, string status, string? payload, CancellationToken cancellationToken);
+}
+
+public sealed record AutomationExecutionContext(Guid TenantId, Guid CompanyId, Guid SystemId, Guid TaskId, string TraceId, string Instruction, bool Approved = false, string ConfigurationJson = "{}", ICredentialResolver? CredentialResolver = null, IExecutionCheckpointSink? CheckpointSink = null);
 public sealed record AutomationExecutionResult(string Status, string? ResultJson = null, string? Error = null);
 
 public interface IAutomationSystemAdapter
