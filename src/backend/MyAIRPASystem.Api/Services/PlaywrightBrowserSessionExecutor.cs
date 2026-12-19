@@ -75,6 +75,7 @@ public sealed class PlaywrightBrowserSessionExecutor : IBrowserSessionExecutor, 
                     var locator = session.Page.Locator(action.Target).First;
                     var metadata = await GetElementMetadataAsync(locator);
                     var isSubmit = metadata.Contains("type=submit", StringComparison.OrdinalIgnoreCase) ||
+                                   (metadata.Contains("tag=BUTTON", StringComparison.OrdinalIgnoreCase) && !metadata.Contains("type=button", StringComparison.OrdinalIgnoreCase)) ||
                                    metadata.Contains("role=submit", StringComparison.OrdinalIgnoreCase);
                     if ((action.Action.Equals("submit", StringComparison.OrdinalIgnoreCase) || isSubmit) && !action.Approved)
                         return new BrowserActionResult(false, null, "ApprovalRequired");
