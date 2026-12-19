@@ -41,7 +41,9 @@ public static class WorkflowEndpoints
             {
                 task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == request.TaskId && x.TenantId == tenantId && x.CompanyId == request.CompanyId, ct);
                 if (task is null) return Results.NotFound(new { message = "关联任务不存在" });
-                if (task.Status is "Succeeded" or "Failed" or "Cancelled") return Results.Conflict(new { message = "终态任务不能创建认证挑战" });
+                if (task.Status is "Succeeded" or "Failed" or "Cancelled" or "AwaitingApproval") return Results.Conflict(new { message = "当前任务状态不能创建认证挑战" });
+                if (await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == tenantId && x.Status == "Pending", ct))
+                    return Results.Conflict(new { message = "任务存在待处理审批，不能同时进入认证接管" });
                 task.Status = "WaitingForHuman";
             }
             var challenge = new AuthChallenge
@@ -72,7 +74,12 @@ public static class WorkflowEndpoints
             if (challenge.TaskId.HasValue)
             {
                 var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == challenge.TaskId && x.TenantId == tenantId, ct);
-                if (task is not null && task.Status == "WaitingForHuman") { task.Status = "Queued"; task.LastError = null; }
+                if (task is not null && task.Status == "WaitingForHuman")
+                {
+                    var hasPendingApproval = await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == tenantId && x.Status == "Pending", ct);
+                    task.Status = hasPendingApproval ? "AwaitingApproval" : "Queued";
+                    task.LastError = null;
+                }
             }
             db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "auth_challenge.resolved", ResourceType = "AuthChallenge", ResourceId = challenge.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
             await db.SaveChangesAsync(ct);
@@ -101,7 +108,9 @@ public static class WorkflowEndpoints
             var tenantId = principal.GetTenantId();
             var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, ct);
             if (task is null) return Results.NotFound();
-            if (task.Status is "Running" or "Succeeded" or "Failed" or "Cancelled") return Results.Conflict(new { message = "当前任务状态不允许发起审批" });
+            if (task.Status is "Running" or "Succeeded" or "Failed" or "Cancelled" or "WaitingForHuman") return Results.Conflict(new { message = "当前任务状态不允许发起审批" });
+            if (await db.AuthChallenges.AnyAsync(x => x.TaskId == taskId && x.TenantId == tenantId && x.Status == "WaitingForUser" && x.ExpiresAt > DateTime.UtcNow, ct))
+                return Results.Conflict(new { message = "任务存在待处理认证挑战，不能同时发起审批" });
             if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > 1000) return Results.BadRequest(new { message = "审批原因必填且不能超过 1000 字" });
             if (await db.TaskApprovals.AnyAsync(x => x.TaskId == taskId && x.TenantId == tenantId && x.Status == "Pending", ct))
                 return Results.Conflict(new { message = "该任务已有待处理审批" });
@@ -122,6 +131,8 @@ public static class WorkflowEndpoints
             if (task.Status is "Succeeded" or "Failed" or "Cancelled") return Results.Conflict(new { message = "任务已处于终态" });
             task.Status = "Cancelled";
             task.CompletedAt = DateTime.UtcNow;
+            await db.AuthChallenges.Where(x => x.TaskId == taskId && x.TenantId == tenantId && x.Status == "WaitingForUser")
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "Cancelled"), ct);
             task.LeaseExpiresAt = null;
             var pendingApprovals = await db.TaskApprovals.Where(x => x.TaskId == taskId && x.TenantId == tenantId && x.Status == "Pending")
                 .ToListAsync(ct);
@@ -160,6 +171,7 @@ public static class WorkflowEndpoints
             var approval = await db.TaskApprovals.SingleOrDefaultAsync(x => x.Id == approvalId && x.TenantId == tenantId, ct);
             if (approval is null) return Results.NotFound();
             if (approval.Status != "Pending") return Results.Conflict(new { message = "审批已处理" });
+            if (approval.RequestedByUserId == principal.GetUserId()) return Results.Conflict(new { message = "申请人不能审批自己的申请" });
             var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == approval.TaskId && x.TenantId == tenantId, ct);
             if (task is null) return Results.Conflict(new { message = "关联任务不存在" });
             approval.Status = request.Decision;
