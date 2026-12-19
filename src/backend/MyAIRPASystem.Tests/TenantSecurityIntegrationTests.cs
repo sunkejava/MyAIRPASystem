@@ -707,7 +707,8 @@ public sealed class TenantSecurityIntegrationTests
                 services.RemoveAll<IAgentModelProvider>();
                 services.AddSingleton<IAgentModelProvider>(new TestAgentProvider());
                 services.RemoveAll<IAutomationAdapterRegistry>();
-                services.AddSingleton<IAutomationSystemAdapter, BlockingTestAdapter>();
+                services.AddSingleton<BlockingTestAdapter>();
+                services.AddSingleton<IAutomationSystemAdapter>(sp => sp.GetRequiredService<BlockingTestAdapter>());
                 services.AddSingleton<IAutomationAdapterRegistry, AutomationAdapterRegistry>();
             });
         }
