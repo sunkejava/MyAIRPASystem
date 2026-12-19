@@ -81,5 +81,5 @@
 - [ ] Tenant isolation/security regression suite (beyond adapter unit coverage)
 - [x] Docker Compose deployment, environment template, health probes and initial operations guide
 - [ ] Automated backup/restore, zero-downtime upgrade and production runbooks
-- [x] CI green on commit e9e5808: 16 backend tests, 0 build warnings, NuGet/npm audits and both Docker image builds
+- [x] CI green on commit e9e5808: 19 backend tests, 0 build warnings, NuGet/npm audits and both Docker image builds
 - [ ] Production TLS certificate automation, backup/restore drills and release automation
