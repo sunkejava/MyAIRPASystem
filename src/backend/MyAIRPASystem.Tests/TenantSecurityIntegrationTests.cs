@@ -297,6 +297,18 @@ public sealed class TenantSecurityIntegrationTests
         Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
         using var cancelledJson = JsonDocument.Parse(await cancelled.Content.ReadAsStringAsync());
         Assert.Equal("Cancelled", cancelledJson.RootElement.GetProperty("status").GetString());
+
+        using var ownCheckpoints = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/tasks/{taskId}/checkpoints");
+        ownCheckpoints.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var ownHistory = await client.SendAsync(ownCheckpoints);
+        ownHistory.EnsureSuccessStatusCode();
+        using var historyJson = JsonDocument.Parse(await ownHistory.Content.ReadAsStringAsync());
+        Assert.Single(historyJson.RootElement.EnumerateArray());
+        Assert.Equal("CancelledBeforeExecution", historyJson.RootElement[0].GetProperty("stage").GetString());
+
+        using var foreignCheckpoints = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/tasks/{taskId}/checkpoints");
+        foreignCheckpoints.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerB);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreignCheckpoints)).StatusCode);
     }
 
     [Fact]
