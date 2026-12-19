@@ -83,12 +83,12 @@
 
 ## P6 — Frontend and operations (in progress)
 - [x] JWT login/register screen and tenant-scoped task workspace
-- [x] Authenticated session inventory and per-session-family revocation UI (list, status and revoke; explains immediate `sid` access-token revocation and legacy-token expiry caveat)
+- [x] Authenticated session inventory and per-session-family revocation UI (list, status and revoke; self-revocation clears local authentication; explains immediate `sid` access-token revocation and legacy-token expiry caveat)
 - [x] Company listing/creation and task dispatch UI
 - [x] System/adapter management UI
 - [x] Approval and authentication challenge center; task retry/cancel/approval controls
 - [x] Task detail with execution checkpoints, result and artifact downloads; authentication challenge confirmation/cancellation UI (CI Run #461 passed; live challenge push and deterministic action replay remain open)
-- [x] Audit and tenant user management UI (list/create users, Owner-only role and enable/disable controls, audit event view; CI Run #468 passed; advanced audit filters and user invitation/reset flows remain open)
+- [x] Audit and tenant user management UI (list/create users, Owner-only role and enable/disable controls, audit event view with action/resource/UTC time-range filters; CI Runs #468 and #507 passed; user invitation/reset flows remain open)
 - [x] Browser microphone capture, transcription-to-task input and TTS playback controls
 - [x] Tenant-scoped SignalR task status push and frontend reconnect handling
 - [ ] Streaming partial transcription UI
