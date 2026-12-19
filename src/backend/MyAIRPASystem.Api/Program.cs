@@ -304,54 +304,6 @@ api.MapPost("/tasks/{taskId:guid}/configure", async (Guid taskId, ConfigureTaskR
     await db.SaveChangesAsync(ct);
     return Results.Ok(task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
-api.MapPost("/tasks/{taskId:guid}/cancel", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
-{
-    var tenantId = principal.GetTenantId();
-    var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, ct);
-    if (task is null) return Results.NotFound();
-    if (task.Status is "Succeeded" or "Failed" or "Cancelled")
-        return Results.Conflict(new { message = "任务已经结束，不能取消。" });
-    if (task.Status == "Running")
-    {
-        task.CancelRequestedAt ??= DateTime.UtcNow;
-        task.LastError = "已请求取消，正在等待执行器安全停止。";
-    }
-    else
-    {
-        task.Status = "Cancelled";
-        task.CompletedAt = DateTime.UtcNow;
-        task.LeaseExpiresAt = null;
-        task.LeaseId = null;
-        task.CancelRequestedAt = DateTime.UtcNow;
-    }
-    await TaskCheckpointWriter.AppendAsync(db, task, task.Status == "Cancelled" ? "CancelledBeforeExecution" : "CancellationRequested", task.Status, null, ct);
-    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.cancel_requested", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
-    await db.SaveChangesAsync(ct);
-    return task.Status == "Cancelled" ? Results.Ok(task) : Results.Accepted($"/api/v1/tasks/{task.Id}", task);
-}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
-api.MapGet("/tasks/{taskId:guid}/artifacts", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
-{
-    var tenantId = principal.GetTenantId();
-    if (!await db.AutomationTasks.AnyAsync(x => x.Id == taskId && x.TenantId == tenantId, ct))
-        return Results.NotFound();
-    var artifacts = await db.AutomationArtifacts.AsNoTracking()
-        .Where(x => x.TaskId == taskId && x.TenantId == tenantId)
-        .OrderBy(x => x.CreatedAt)
-        .Select(x => new { x.Id, x.FileName, x.ContentType, x.SizeBytes, x.Sha256, x.CreatedAt })
-        .ToListAsync(ct);
-    return Results.Ok(artifacts);
-});
-api.MapGet("/tasks/{taskId:guid}/artifacts/{artifactId:guid}", async (Guid taskId, Guid artifactId, ClaimsPrincipal principal, AppDbContext db, IConfiguration configuration, CancellationToken ct) =>
-{
-    var tenantId = principal.GetTenantId();
-    var artifact = await db.AutomationArtifacts.AsNoTracking()
-        .SingleOrDefaultAsync(x => x.Id == artifactId && x.TaskId == taskId && x.TenantId == tenantId, ct);
-    if (artifact is null || !ArtifactCatalog.TryResolvePath(configuration["Browser:ArtifactsPath"] ?? "artifacts/browser", artifact, out var path))
-        return Results.NotFound();
-    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "artifact.downloaded", ResourceType = "AutomationArtifact", ResourceId = artifact.Id.ToString() });
-    await db.SaveChangesAsync(ct);
-    return Results.File(path, artifact.ContentType, artifact.FileName);
-}).RequireAuthorization();
 api.MapGet("/tasks/{taskId:guid}/checkpoints", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
 {
     var tenantId = principal.GetTenantId();
