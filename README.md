@@ -65,6 +65,7 @@ npm run dev
 | POST /api/v1/tasks/{id}/cancel | 取消尚未运行的任务 | Operator+ |
 | POST /api/v1/tasks/{id}/retry | 重置失败任务并重新入队 | Operator+ |
 | GET/POST /api/v1/credential-references | 管理外部 Vault 凭据引用元数据 | 查询登录 / 写入 Owner/Admin |
+| GET /api/v1/audit?take=50&action=user.create&resourceType=User&fromUtc=...&toUtc=... | 按动作、资源类型和 UTC 时间范围查询审计记录；只返回当前租户数据 | Owner/Admin |
 
 认证挑战“人工确认”仅记录用户确认，不代表浏览器会话已经验证成功；执行器仍必须验证目标系统会话。凭据引用接口只保存 Vault URI/引用元数据，不负责创建 Vault，也不会保存或返回秘密值。
 
