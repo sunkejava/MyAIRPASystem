@@ -7,6 +7,7 @@ public static class SqliteSchemaUpgrade
 {
     public static async Task ApplyAsync(AppDbContext db, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // EnsureCreated does not add tables to a non-empty legacy database. Create missing tables first,
         // then apply additive, idempotent column migrations.
         await CreateMissingTablesAsync(db, cancellationToken);
@@ -52,6 +53,7 @@ public static class SqliteSchemaUpgrade
             "CREATE TABLE IF NOT EXISTS \"SchemaMigrations\" (\"Version\" INTEGER NOT NULL CONSTRAINT \"PK_SchemaMigrations\" PRIMARY KEY, \"AppliedAt\" TEXT NOT NULL)", cancellationToken);
         await db.Database.ExecuteSqlRawAsync(
             "INSERT OR IGNORE INTO \"SchemaMigrations\" (\"Version\", \"AppliedAt\") VALUES (1, CURRENT_TIMESTAMP)", cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private static async Task CreateMissingTablesAsync(AppDbContext db, CancellationToken ct)
