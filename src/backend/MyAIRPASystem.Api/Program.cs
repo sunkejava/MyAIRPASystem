@@ -38,7 +38,8 @@ else
 builder.Services.AddSingleton<IWindowsDesktopExecutor, UnsupportedWindowsDesktopExecutor>();
 #if WINDOWS
 if (builder.Configuration.GetValue<bool>("Desktop:EnableUIA") &&
-    (builder.Configuration.GetSection("Desktop:AllowedProcessNames").Get<string[]>()?.Length ?? 0) > 0)
+    (builder.Configuration.GetSection("Desktop:AllowedProcessNames").Get<string[]>()?.Length ?? 0) > 0 &&
+    (builder.Configuration.GetSection("Desktop:AllowedProcessPaths").Get<string[]>()?.Length ?? 0) > 0)
 {
     builder.Services.AddSingleton<FlaUiWindowsDesktopExecutor>();
     builder.Services.AddSingleton<IWindowsDesktopExecutor>(sp => sp.GetRequiredService<FlaUiWindowsDesktopExecutor>());
