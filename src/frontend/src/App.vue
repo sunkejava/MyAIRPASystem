@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workflow } from 'lucide-vue-next'
+import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workflow, ShieldCheck } from 'lucide-vue-next'
 type User={userId:string;tenantId:string;email:string;role:string}
 type Company={id:string;name:string}
 type Task={id:string;instruction:string;status:string;createdAt:string;traceId:string}
 type System={id:string;name:string;adapterKey:string;enabled:boolean}
+type Approval={id:string;taskId:string;reason:string;status:string;createdAt:string}
+type Challenge={id:string;type:string;status:string;displayMessage:string;expiresAt:string;createdAt:string}
 const api=import.meta.env.VITE_API_BASE_URL||'http://localhost:5000'
 const token=ref(sessionStorage.getItem('myairpa_token')||'')
-const user=ref<User|null>(null),companies=ref<Company[]>([]),systems=ref<System[]>([]),tasks=ref<Task[]>([])
+const user=ref<User|null>(null),companies=ref<Company[]>([]),systems=ref<System[]>([]),tasks=ref<Task[]>([]),approvals=ref<Approval[]>([]),challenges=ref<Challenge[]>([])
 const email=ref(''),password=ref(''),tenantName=ref(''),displayName=ref(''),companyName=ref('')
 const instruction=ref(''),companyId=ref(''),systemId=ref(''),systemName=ref(''),adapterKey=ref('dry-run'),mode=ref<'login'|'register'>('login'),busy=ref(false),error=ref(''),active=ref('overview')
 const ready=computed(()=>!!token.value&&!!user.value)
@@ -29,7 +31,12 @@ async function auth(){
  }catch(e){error.value=e instanceof Error?e.message:'认证失败'}finally{busy.value=false}
 }
 function logout(){token.value='';user.value=null;companies.value=[];tasks.value=[];sessionStorage.removeItem('myairpa_token')}
-async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks()])}
+async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks(),loadSecurity()])}
+async function loadSecurity(){const [a,c]=await Promise.all([apiCall('/api/v1/approvals'),apiCall('/api/v1/auth-challenges')]);approvals.value=a;challenges.value=c}
+async function requestApproval(taskId:string){try{await apiCall(`/api/v1/tasks/${taskId}/approvals`,{method:'POST',body:JSON.stringify({reason:'需要人工审批后继续执行'})});await Promise.all([loadTasks(),loadSecurity()])}catch(e){error.value=e instanceof Error?e.message:'申请审批失败'}}
+async function decideApproval(id:string,decision:'Approved'|'Rejected'){try{await apiCall(`/api/v1/approvals/${id}/decision`,{method:'POST',body:JSON.stringify({decision})});await Promise.all([loadTasks(),loadSecurity()])}catch(e){error.value=e instanceof Error?e.message:'审批操作失败'}}
+async function cancelTask(id:string){try{await apiCall(`/api/v1/tasks/${id}/cancel`,{method:'POST'});await loadTasks()}catch(e){error.value=e instanceof Error?e.message:'取消任务失败'}}
+async function retryTask(id:string){try{await apiCall(`/api/v1/tasks/${id}/retry`,{method:'POST'});await loadTasks()}catch(e){error.value=e instanceof Error?e.message:'重试任务失败'}}
 async function loadCompanies(){companies.value=await apiCall('/api/v1/companies');if(!companies.value.some(x=>x.id===companyId.value))companyId.value=companies.value[0]?.id||'';await loadSystems()}
 async function loadSystems(){if(!companyId.value){systems.value=[];systemId.value='';return}systems.value=await apiCall('/api/v1/systems?companyId='+encodeURIComponent(companyId.value));if(!systems.value.some(x=>x.id===systemId.value))systemId.value=systems.value[0]?.id||''}
 async function createSystem(){try{await apiCall('/api/v1/systems',{method:'POST',body:JSON.stringify({companyId:companyId.value,name:systemName.value,adapterKey:adapterKey.value})});systemName.value='';await loadSystems()}catch(e){error.value=e instanceof Error?e.message:'创建系统失败'}}
@@ -56,6 +63,7 @@ onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
  <button :class="{selected:active==='overview'}" @click="active='overview'"><Activity/>总览</button>
  <button :class="{selected:active==='tasks'}" @click="active='tasks'"><ClipboardList/>任务中心</button>
  <button :class="{selected:active==='companies'}" @click="active='companies'"><Building2/>企业与系统</button>
+ <button :class="{selected:active==='security'}" @click="active='security';loadSecurity()"><ShieldCheck/>审批与认证</button>
  <div class="sidebar-bottom">AI 驱动 · 人机协同 · 全程可审计</div></aside>
  <main class="main"><header><div><span class="eyebrow">AUTOMATION COMMAND CENTER</span><h1>智能自动化工作台</h1><p>{{user?.email}} · {{user?.role}}</p></div><button class="logout-button" @click="logout"><LogOut :size="16"/>退出</button></header>
  <p v-if="error" class="error-banner">{{error}}</p><section class="hero"><div><span class="pill"><span class="dot"></span>已通过身份认证</span><h2>你好，今天有什么任务？</h2><p>描述你想完成的工作，AI 将规划步骤并调用已授权的自动化能力。</p></div><div class="hero-art"><div class="orb orb1"></div><div class="orb orb2"></div><Bot :size="76"/></div></section>
@@ -64,11 +72,15 @@ onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
  <textarea v-model="instruction" placeholder="例如：登录 A 系统，查询本月社保缴纳记录并下载报表……"></textarea>
  <div class="composer-foot"><span class="hint">高风险操作将在执行前请求确认</span><button class="primary" :disabled="!instruction.trim()||!companyId" @click="dispatch"><Plus :size="17"/>派发任务</button></div></section>
  <section class="stats"><div class="stat card"><span>任务总数</span><b>{{tasks.length}}</b><small>最近 100 条</small></div><div class="stat card"><span>执行中</span><b>{{tasks.filter(t=>t.status==='Running').length}}</b><small>实时状态</small></div><div class="stat card"><span>已完成</span><b>{{tasks.filter(t=>t.status==='Succeeded').length}}</b><small>成功任务</small></div><div class="stat card"><span>企业数量</span><b>{{companies.length}}</b><small>当前租户范围</small></div></section>
+ <section v-if="active==='security'" class="card task-panel"><div class="section-heading"><h3>待处理审批</h3><button class="text-button" @click="loadSecurity"><RefreshCw :size="15"/>刷新</button></div>
+ <div v-for="a in approvals.filter(x=>x.status==='Pending')" :key="a.id" class="task-row"><div class="task-info"><b>{{a.reason}}</b><small>任务 {{a.taskId}} · {{new Date(a.createdAt).toLocaleString()}}</small></div><span class="status">{{a.status}}</span><div v-if="['Owner','Admin'].includes(user?.role||'')" class="task-actions"><button class="text-button" @click="decideApproval(a.id,'Approved')">批准</button><button class="text-button" @click="decideApproval(a.id,'Rejected')">拒绝</button></div></div>
+ <p v-if="!approvals.some(x=>x.status==='Pending')" class="hint">当前没有待处理审批。</p>
+ <div class="section-heading"><h3>认证人工接管</h3></div><div v-for="h in challenges" :key="h.id" class="task-row"><div class="task-info"><b>{{h.displayMessage}}</b><small>{{h.type}} · {{h.id}} · 截止 {{new Date(h.expiresAt).toLocaleString()}}</small></div><span class="status">{{h.status}}</span></div><p v-if="!challenges.length" class="hint">暂无认证挑战。验证码、PIN 和密码不会在此展示。</p></section>
  <section v-if="active==='companies'" class="card task-panel"><div class="section-heading"><h3>企业管理</h3></div><div class="company-create"><input v-model="companyName" placeholder="新企业名称"/><button class="primary" :disabled="!companyName.trim()||!['Owner','Admin'].includes(user?.role||'')" @click="createCompany"><Plus :size="16"/>添加企业</button></div><div v-for="c in companies" :key="c.id" class="task-row"><Building2/><b>{{c.name}}</b></div>
  <div class="section-heading"><h3>系统适配器</h3></div><div class="company-create"><select v-model="companyId" @change="loadSystems"><option v-for="c in companies" :key="c.id" :value="c.id">{{c.name}}</option></select><input v-model="systemName" placeholder="系统名称"/><input v-model="adapterKey" placeholder="适配器 Key（如 dry-run）"/><button class="primary" :disabled="!companyId||!systemName.trim()||!['Owner','Admin'].includes(user?.role||'')" @click="createSystem"><Plus :size="16"/>添加系统</button></div>
  <div v-for="s in systems" :key="s.id" class="task-row"><Workflow/><div class="task-info"><b>{{s.name}}</b><small>{{s.adapterKey}} · {{s.id}}</small></div><span class="status">{{s.enabled?'启用':'停用'}}</span></div></section>
  <section v-else class="card task-panel"><div class="section-heading"><h3>最近任务</h3><button class="text-button" @click="loadTasks"><RefreshCw :size="15"/>刷新</button></div>
- <div v-if="tasks.length" class="task-list"><div v-for="t in tasks" :key="t.id" class="task-row"><div class="task-icon"><Workflow/></div><div class="task-info"><b>{{t.instruction}}</b><small>{{t.traceId}} · {{new Date(t.createdAt).toLocaleString()}}</small></div><span class="status">{{t.status}}</span></div></div>
+ <div v-if="tasks.length" class="task-list"><div v-for="t in tasks" :key="t.id" class="task-row"><div class="task-icon"><Workflow/></div><div class="task-info"><b>{{t.instruction}}</b><small>{{t.traceId}} · {{new Date(t.createdAt).toLocaleString()}}</small></div><span class="status">{{t.status}}</span><div class="task-actions"><button v-if="t.status==='Failed'" class="text-button" @click="retryTask(t.id)">重试</button><button v-if="['Queued','WaitingForConfiguration','AwaitingApproval','WaitingForHuman'].includes(t.status)" class="text-button" @click="cancelTask(t.id)">取消</button><button v-if="t.status==='Queued'&&user?.role!=='Viewer'" class="text-button" @click="requestApproval(t.id)">申请审批</button></div></div></div>
  <div v-else class="empty"><div class="empty-icon"><ClipboardList :size="25"/></div><b>还没有自动化任务</b><span>派发第一个任务，开始构建自动化工作流。</span></div></section>
  <footer>MyAIRPASystem · Enterprise AI + RPA Platform <span>安全、可控、可追溯</span></footer></main></div>
 </template>
