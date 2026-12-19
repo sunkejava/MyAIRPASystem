@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using MyAIRPASystem.Api.Data;
 
 namespace MyAIRPASystem.Api.Services;
