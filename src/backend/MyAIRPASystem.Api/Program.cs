@@ -180,7 +180,7 @@ auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordSe
     var refreshToken = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
     return Results.Ok(tokens.Create(user, refreshToken));
 }).RequireRateLimiting("auth-login");
-auth.MapPost("/refresh", async (RefreshRequest request, AppDbContext db, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
+auth.MapPost("/refresh", async (RefreshRequest request, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.BadRequest(new { message = "RefreshToken 不能为空。" });
     var rotated = await refreshTokens.RotateAsync(request.RefreshToken, http.Connection.RemoteIpAddress?.ToString(), ct);
