@@ -17,6 +17,7 @@
 - [x] Manual authentication challenge lifecycle (expiry, resolve, cancel) with audit records
 - [x] Explicit task approval request/decision lifecycle (approval is opt-in per task; policy-driven automatic gating remains open)
 - [x] Vault credential references store metadata/URI references only, never secret values
+- [x] Tenant/company/system-scoped runtime credential resolver with disposable secret buffers and environment/mounted-file providers
 - [x] Audit records for tenant/user, company, system, task, approval, authentication challenge and credential-reference mutations
 - [x] SQLite append-only triggers prevent audit event UPDATE/DELETE
 - [ ] Extend equivalent append-only enforcement to production database providers
