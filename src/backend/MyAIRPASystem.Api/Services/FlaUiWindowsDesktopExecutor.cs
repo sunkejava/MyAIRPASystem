@@ -1,4 +1,5 @@
 #if WINDOWS
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using FlaUI.Core;
@@ -13,7 +14,7 @@ public sealed class FlaUiWindowsDesktopExecutor : IWindowsDesktopExecutor, IDisp
     private static readonly Regex SensitivePattern = new("(password|passcode|pin|otp|captcha|secret|token|certificate|private.?key|密码|验证码|私钥)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex RiskyPattern = new("(submit|delete|remove|payment|confirm|approve|save|apply|撤销|删除|付款|支付|确认|提交|申报|保存|修改|清空|重置)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private readonly HashSet<string> _allowedProcesses;
-    private readonly Dictionary<(Guid TenantId, Guid TaskId), DesktopSession> _sessions = new();
+    private readonly ConcurrentDictionary<(Guid TenantId, Guid TaskId), DesktopSession> _sessions = new();
 
     public FlaUiWindowsDesktopExecutor(IConfiguration configuration)
     {
@@ -72,7 +73,7 @@ public sealed class FlaUiWindowsDesktopExecutor : IWindowsDesktopExecutor, IDisp
 
     public Task CloseAsync(Guid tenantId, Guid taskId, CancellationToken cancellationToken)
     {
-        if (_sessions.Remove((tenantId, taskId), out var session))
+        if (_sessions.TryRemove((tenantId, taskId), out var session))
         {
             session.Automation.Dispose();
             session.Process.Dispose();
@@ -96,8 +97,10 @@ public sealed class FlaUiWindowsDesktopExecutor : IWindowsDesktopExecutor, IDisp
             var window = application.GetMainWindow(automation);
             if (window is null) throw new InvalidOperationException("无法获取目标进程主窗口。");
             var session = new DesktopSession(process, automation, window);
-            _sessions[key] = session;
-            return session;
+            if (_sessions.TryAdd(key, session)) return session;
+            automation.Dispose();
+            process.Dispose();
+            return _sessions[key];
         }
         catch
         {
