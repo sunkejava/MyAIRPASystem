@@ -55,12 +55,13 @@ Branch: main
 
 ## Exact next actions
 
-1. Trigger/observe CI against current main. Inspect every failing job log. Fix all compile, test, Docker, Windows and frontend failures before advancing.
-2. Add integration coverage for refresh rotation/replay/logout, cross-device isolation, task cancellation and legacy SQLite upgrades.
-3. Complete P1: secure production signing-key provider, access-token revocation strategy, account/session management and tenant-isolation regression matrix.
-4. Complete P2: multi-worker lease renewal/atomic claim hardening, execution checkpoints, artifacts and replay.
-5. Continue P3–P7 according to docs/ROADMAP.md. Never mark an item done on interface-only work.
-6. Update this file after every substantial verified delivery with commit SHA, CI run and the next action.
+1. Observe CI Run #511 for the current self-session-revocation UI change; all runs through #507 were green. Inspect and fix any Windows, container, backend or frontend failure before advancing.
+2. Highest-priority P1: implement an opt-in secure HttpOnly refresh-token cookie + CSRF deployment profile, with integration tests and a migration path that preserves the current bearer/body-token mode.
+3. Continue P1 with managed cloud secret-provider support, production-database audit append-only enforcement, and a formal EF Core migration history/provider strategy. Keep PostgreSQL/MySQL unmarked until migrations and provider CI actually run.
+4. Continue P2 with safe checkpoint recovery/replay semantics and idempotency protection; never blindly replay submit/high-risk external actions.
+5. P3 vendor CSP/KSP, SM2/SM3 and certificate-chain work requires vendor SDK/device validation; P5 real business adapters require approved test portals/accounts and must remain dry-run until then.
+6. P7: add telemetry/exporters, production TLS/release deployment, off-host backups and a tested restore drill.
+7. Update this file after every substantial verified delivery with commit SHA, CI run and the next action. Never mark interface-only work complete.
 
 ## Safety constraints
 
