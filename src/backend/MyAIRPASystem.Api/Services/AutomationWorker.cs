@@ -9,7 +9,8 @@ public sealed class AutomationWorker(
     IServiceScopeFactory scopeFactory,
     IAutomationAdapterRegistry adapters,
     IHubContext<TaskHub> hubContext,
-    ILogger<AutomationWorker> logger) : BackgroundService
+    ILogger<AutomationWorker> logger,
+    IConfiguration configuration) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -131,6 +132,7 @@ public sealed class AutomationWorker(
                 }
                 task.Status = result.Status is "Succeeded" or "WaitingForHuman" or "AwaitingApproval" or "Failed" ? result.Status : "Failed";
                 task.ResultJson = result.ResultJson;
+                await ArtifactCatalog.RegisterFromResultAsync(db, task, result.ResultJson, configuration["Browser:ArtifactsPath"] ?? "artifacts/browser", ct);
                 task.LastError = result.Error;
                 task.LeaseExpiresAt = null;
                 task.LeaseId = null;
