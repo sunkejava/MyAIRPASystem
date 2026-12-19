@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.TestHost;
 using MyAIRPASystem.Api.Data;
@@ -319,7 +320,7 @@ public sealed class TenantSecurityIntegrationTests
     [Fact]
     public async Task RunningAdapterReceivesCancellationAndTaskTransitionsToCancelled()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory(useTwoWorkers: true);
         using var client = factory.CreateClient();
         var ownerToken = await RegisterAsync(client, "Running Cancel Tenant", "running-cancel@example.test");
         var companyId = await CreateCompanyAsync(client, ownerToken, "Running Cancel Company");
@@ -345,6 +346,8 @@ public sealed class TenantSecurityIntegrationTests
 
         var adapter = factory.Services.GetRequiredService<ApiFactory.BlockingTestAdapter>();
         await adapter.Started.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Assert.Equal(1, adapter.ExecutionCount);
 
         using var cancel = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/tasks/{taskId}/cancel");
         cancel.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
@@ -798,10 +801,12 @@ public sealed class TenantSecurityIntegrationTests
     private sealed class ApiFactory : WebApplicationFactory<Program>
     {
         private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"myairpa-test-{Guid.NewGuid():N}.db");
+        private readonly bool _useTwoWorkers;
         public string ArtifactRoot { get; } = Path.Combine(Path.GetTempPath(), $"myairpa-artifacts-{Guid.NewGuid():N}");
 
-        public ApiFactory()
+        public ApiFactory(bool useTwoWorkers = false)
         {
+            _useTwoWorkers = useTwoWorkers;
             Environment.SetEnvironmentVariable("ConnectionStrings__Default", $"Data Source={_databasePath}");
             Environment.SetEnvironmentVariable("Browser__ArtifactsPath", ArtifactRoot);
             Environment.SetEnvironmentVariable("Jwt__SigningKey", "integration-test-signing-key-with-at-least-32-bytes");
@@ -814,6 +819,12 @@ public sealed class TenantSecurityIntegrationTests
             builder.UseEnvironment("Testing");
             builder.ConfigureTestServices(services =>
             {
+                if (_useTwoWorkers)
+                {
+                    services.RemoveAll<IHostedService>();
+                    services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<AutomationWorker>(sp));
+                    services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<AutomationWorker>(sp));
+                }
                 services.RemoveAll<IAgentModelProvider>();
                 services.AddSingleton<IAgentModelProvider>(new TestAgentProvider());
                 services.RemoveAll<IAutomationAdapterRegistry>();
@@ -826,13 +837,16 @@ public sealed class TenantSecurityIntegrationTests
         public sealed class BlockingTestAdapter : IAutomationSystemAdapter
         {
             private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int _executionCount;
             public TaskCompletionSource Started => _started;
             public bool CancellationObserved { get; private set; }
+            public int ExecutionCount => Volatile.Read(ref _executionCount);
             public string Key => "blocking-test";
             public IReadOnlyCollection<AdapterCapability> Capabilities => [new("wait", "Wait until the worker requests cancellation")];
 
             public async Task<AutomationExecutionResult> ExecuteAsync(AutomationExecutionContext context, CancellationToken cancellationToken)
             {
+                Interlocked.Increment(ref _executionCount);
                 _started.TrySetResult();
                 try
                 {
