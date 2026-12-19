@@ -13,6 +13,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CredentialReference> CredentialReferences => Set<CredentialReference>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RevokedAccessToken> RevokedAccessTokens => Set<RevokedAccessToken>();
+    public DbSet<AutomationTaskCheckpoint> TaskCheckpoints => Set<AutomationTaskCheckpoint>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Tenant>().HasIndex(x => x.Code).IsUnique();
@@ -34,5 +35,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<RevokedAccessToken>().HasKey(x => x.TokenId);
         b.Entity<RevokedAccessToken>().HasIndex(x => x.ExpiresAt);
         b.Entity<RevokedAccessToken>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<AutomationTaskCheckpoint>().HasIndex(x => new { x.TaskId, x.Sequence }).IsUnique();
+        b.Entity<AutomationTaskCheckpoint>().HasIndex(x => new { x.TenantId, x.TaskId, x.CreatedAt });
     }
 }
