@@ -22,7 +22,9 @@ public sealed class RefreshTokenService(AppDbContext db, IConfiguration configur
     public async Task<string> IssueAsync(AppUser user, string? ipAddress, CancellationToken cancellationToken)
     {
         var token = CreateOpaqueToken();
-        db.RefreshTokens.Add(CreateRecord(user.Id, Guid.NewGuid(), token, ipAddress));
+        var familyId = Guid.NewGuid();
+        db.RefreshTokens.Add(CreateRecord(user.Id, familyId, token, ipAddress));
+        db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.refresh_token_issued", ResourceType = "RefreshTokenFamily", ResourceId = familyId.ToString(), IpAddress = ipAddress });
         await db.SaveChangesAsync(cancellationToken);
         return token;
     }
@@ -39,6 +41,10 @@ public sealed class RefreshTokenService(AppDbContext db, IConfiguration configur
         if (stored.RevokedAt is not null)
         {
             await RevokeAllActiveAsync(stored.FamilyId, ipAddress, now, cancellationToken);
+            var owner = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == stored.UserId, cancellationToken);
+            if (owner is not null)
+                db.AuditEvents.Add(new AuditEvent { TenantId = owner.TenantId, ActorUserId = owner.Id, Action = "auth.refresh_replay_detected", ResourceType = "RefreshTokenFamily", ResourceId = stored.FamilyId.ToString(), IpAddress = ipAddress });
+            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
@@ -67,6 +73,7 @@ public sealed class RefreshTokenService(AppDbContext db, IConfiguration configur
         stored.RevokedByIp = ipAddress;
         stored.ReplacedByTokenHash = replacementHash;
         db.RefreshTokens.Add(CreateRecord(user.Id, stored.FamilyId, replacement, ipAddress));
+        db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.refresh_token_rotated", ResourceType = "RefreshTokenFamily", ResourceId = stored.FamilyId.ToString(), IpAddress = ipAddress });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new RefreshTokenRotation(user, replacement);
@@ -81,6 +88,9 @@ public sealed class RefreshTokenService(AppDbContext db, IConfiguration configur
         if (stored is null) return;
         stored.RevokedAt = DateTime.UtcNow;
         stored.RevokedByIp = ipAddress;
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        if (user is not null)
+            db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.refresh_token_revoked", ResourceType = "RefreshTokenFamily", ResourceId = stored.FamilyId.ToString(), IpAddress = ipAddress });
         await db.SaveChangesAsync(cancellationToken);
     }
 
