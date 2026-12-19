@@ -61,9 +61,9 @@ async function auth(){
  }catch(e){error.value=e instanceof Error?e.message:'认证失败'}finally{busy.value=false}
 }
 async function logout(){
- const currentRefresh=refreshToken.value,currentAccess=token.value
+ const currentRefresh=refreshToken.value
  if(currentRefresh&&currentAccess){
-  try{await fetch(`${api}/api/v1/auth/logout`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${currentAccess}`},body:JSON.stringify({refreshToken:currentRefresh})})}catch{}
+  try{await fetch(`${api}/api/v1/auth/logout`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:currentRefresh})})}catch{}
  }
  clearSession()
 }
