@@ -23,7 +23,7 @@ public static class AgentEndpoints
                 return Results.BadRequest(new { message = "任务描述必填且不能超过 4000 字" });
             if (!provider.IsConfigured)
                 return Results.Problem(title: "Agent provider is not configured",
-                    detail: "请配置 Agent:BaseUrl；本地模型可使用 OpenAI-compatible API。",
+                    detail: "请配置 Agent:BaseUrl 或 Agent:Fallback:BaseUrl；支持 OpenAI-compatible 主备模型服务。",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
 
             var tenantId = principal.GetTenantId();
