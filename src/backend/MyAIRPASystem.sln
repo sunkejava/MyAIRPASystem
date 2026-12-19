@@ -4,6 +4,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyAIRPASystem.Api", "MyAIRPASystem.Api\MyAIRPASystem.Api.csproj", "{A0D6C50B-6D26-4DB5-A35D-1C6B5D8E1001}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyAIRPASystem.Tests", "MyAIRPASystem.Tests\MyAIRPASystem.Tests.csproj", "{B51E8B0A-7C91-4D30-9D91-AC1D0E3C7A22}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -14,5 +16,9 @@ Global
 		{A0D6C50B-6D26-4DB5-A35D-1C6B5D8E1001}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A0D6C50B-6D26-4DB5-A35D-1C6B5D8E1001}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A0D6C50B-6D26-4DB5-A35D-1C6B5D8E1001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B51E8B0A-7C91-4D30-9D91-AC1D0E3C7A22}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B51E8B0A-7C91-4D30-9D91-AC1D0E3C7A22}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B51E8B0A-7C91-4D30-9D91-AC1D0E3C7A22}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B51E8B0A-7C91-4D30-9D91-AC1D0E3C7A22}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
