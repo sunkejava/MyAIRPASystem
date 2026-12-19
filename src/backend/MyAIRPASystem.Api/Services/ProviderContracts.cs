@@ -37,11 +37,12 @@ public interface IAuthenticationChallengeProvider
 }
 
 public sealed record BrowserObservation(string Url, string Title, string TextSummary, string? ScreenshotReference);
-public sealed record BrowserAction(string Action, string Target, string? Value = null);
+public sealed record BrowserAction(string Action, string Target, string? Value = null, bool Approved = false);
 public sealed record BrowserActionResult(bool Succeeded, string? EvidenceReference, string? ErrorCode = null);
 public interface IBrowserSessionExecutor
 {
     Task<BrowserObservation> ObserveAsync(Guid tenantId, Guid taskId, CancellationToken cancellationToken);
     Task<BrowserActionResult> ActAsync(Guid tenantId, Guid taskId, BrowserAction action, CancellationToken cancellationToken);
     Task<bool> VerifyAsync(Guid tenantId, Guid taskId, string expectedOutcome, CancellationToken cancellationToken);
+    Task CloseAsync(Guid tenantId, Guid taskId, CancellationToken cancellationToken);
 }
