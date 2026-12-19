@@ -90,6 +90,41 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task HighRiskTaskCreationStartsInAwaitingApproval()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerToken = await RegisterAsync(client, "High Risk Tenant", "high-risk-owner@example.test");
+
+        using var createCompany = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies")
+        {
+            Content = JsonContent.Create(new { name = "High Risk Company" })
+        };
+        createCompany.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var companyResponse = await client.SendAsync(createCompany);
+        companyResponse.EnsureSuccessStatusCode();
+        using var companyJson = JsonDocument.Parse(await companyResponse.Content.ReadAsStringAsync());
+        var companyId = companyJson.RootElement.GetProperty("id").GetGuid();
+
+        using var createTask = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tasks")
+        {
+            Content = JsonContent.Create(new { companyId, instruction = "提交企业申报", requiresApproval = true })
+        };
+        createTask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var taskResponse = await client.SendAsync(createTask);
+        Assert.Equal(HttpStatusCode.Accepted, taskResponse.StatusCode);
+        using var taskJson = JsonDocument.Parse(await taskResponse.Content.ReadAsStringAsync());
+        Assert.Equal("AwaitingApproval", taskJson.RootElement.GetProperty("status").GetString());
+
+        using var listApprovals = new HttpRequestMessage(HttpMethod.Get, "/api/v1/approvals");
+        listApprovals.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var approvalsResponse = await client.SendAsync(listApprovals);
+        approvalsResponse.EnsureSuccessStatusCode();
+        using var approvalsJson = JsonDocument.Parse(await approvalsResponse.Content.ReadAsStringAsync());
+        Assert.Contains(approvalsJson.RootElement.EnumerateArray(), x => x.GetProperty("status").GetString() == "Pending");
+    }
+
+    [Fact]
     public async Task RequesterCannotApproveTheirOwnTask()
     {
         using var factory = new ApiFactory();
