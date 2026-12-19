@@ -69,13 +69,24 @@ public sealed class AutomationWorker(
             try
             {
                 var result = await adapter.ExecuteAsync(
-                    new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction), ct);
-                task.Status = result.Status is "Succeeded" or "WaitingForHuman" or "Failed" ? result.Status : "Failed";
+                    new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction, await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Approved", ct)), ct);
+                task.Status = result.Status is "Succeeded" or "WaitingForHuman" or "AwaitingApproval" or "Failed" ? result.Status : "Failed";
                 task.ResultJson = result.ResultJson;
                 task.LastError = result.Error;
                 task.LeaseExpiresAt = null;
                 if (task.Status == "Succeeded" || task.Status == "Failed") task.CompletedAt = DateTime.UtcNow;
-                if (task.Status == "WaitingForHuman") task.StartedAt = null;
+                if (task.Status is "WaitingForHuman" or "AwaitingApproval") task.StartedAt = null;
+                if (task.Status == "AwaitingApproval" && !await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Pending", ct))
+                {
+                    db.TaskApprovals.Add(new TaskApproval
+                    {
+                        TenantId = task.TenantId,
+                        TaskId = task.Id,
+                        RequestedByUserId = task.CreatedByUserId,
+                        Reason = result.Error ?? "执行计划包含需要人工审批的高风险操作。"
+                    });
+                    db.AuditEvents.Add(new AuditEvent { TenantId = task.TenantId, Action = "task_approval.automatically_requested", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
