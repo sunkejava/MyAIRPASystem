@@ -59,3 +59,13 @@ Branch: main
 - Do not bypass CAPTCHA, MFA, UKey PIN prompts or human verification.
 - Never submit real social-insurance, medical-insurance, housing-fund or other external filings without explicit task-level human approval.
 - Use dry-run by default for external systems.
+
+
+## 2026-12-19 — Authenticated refresh-session management
+
+- Implemented `GET /api/v1/auth/sessions`: lists only the authenticated user's refresh-token session families; response omits raw tokens and hashes.
+- Implemented `POST /api/v1/auth/sessions/{familyId}/revoke`: transactionally revokes the selected user's session family and writes an append-only audit event. A foreign user's family ID returns 404.
+- Added integration coverage for multiple devices, per-family revocation, continued validity of an independent session, and cross-user revocation denial.
+- Commits: `cd9a1364c9345037b689045eaf46267122129458` (API), `9ab14ecbdc4be64051bef5c0b5b34c9528e261f2` (test), `9934d7e735b260560f118fc83e380fc6ab449e2e` (deterministic test selection).
+- Previous verified CI: run #438 on `be0e48cd35ae15884a8f7f0739436c591d794391`, all 5 jobs successful (backend, Windows, frontend, containers, SQLite backup). The current session-management commits still require a fresh CI run.
+- Next: observe the current commit's CI; fix any failure. Then add a running-adapter cancellation integration test and multi-worker lease contention tests before continuing P1/P2.
