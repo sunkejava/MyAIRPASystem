@@ -59,3 +59,14 @@ jobs:
         run: dotnet list src/backend/MyAIRPASystem.sln package --vulnerable --include-transitive
       - name: Run Windows regression tests
         run: dotnet test src/backend/MyAIRPASystem.sln --no-build --configuration Release
+
+
+  sqlite-backup-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Test SQLite online backup, verification and restore
+        run: python -m unittest discover -s scripts/tests -v
