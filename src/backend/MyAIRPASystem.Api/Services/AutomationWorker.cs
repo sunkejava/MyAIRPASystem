@@ -103,6 +103,17 @@ public sealed class AutomationWorker(
                     try { await cancellationMonitor; }
                     catch (OperationCanceledException) when (monitorCts.IsCancellationRequested) { }
                 }
+                await db.Entry(task).ReloadAsync(ct);
+                if (task.CancelRequestedAt is not null)
+                {
+                    task.Status = "Cancelled";
+                    task.CompletedAt = DateTime.UtcNow;
+                    task.LeaseExpiresAt = null;
+                    task.LastError = "任务已按用户请求取消。";
+                    await db.SaveChangesAsync(ct);
+                    await PublishTaskUpdateAsync(task, ct);
+                    continue;
+                }
                 task.Status = result.Status is "Succeeded" or "WaitingForHuman" or "AwaitingApproval" or "Failed" ? result.Status : "Failed";
                 task.ResultJson = result.ResultJson;
                 task.LastError = result.Error;
