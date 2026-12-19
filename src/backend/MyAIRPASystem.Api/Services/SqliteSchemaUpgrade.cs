@@ -145,7 +145,8 @@ public static class SqliteSchemaUpgrade
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_AutomationTaskCheckpoints_TaskId_Sequence" ON "AutomationTaskCheckpoints" ("TaskId", "Sequence")""",
             """CREATE INDEX IF NOT EXISTS "IX_AutomationTaskCheckpoints_TenantId_TaskId_CreatedAt" ON "AutomationTaskCheckpoints" ("TenantId", "TaskId", "CreatedAt")""",
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_AutomationArtifacts_TaskId_StorageKey" ON "AutomationArtifacts" ("TaskId", "StorageKey")""",
-            """CREATE INDEX IF NOT EXISTS "IX_AutomationArtifacts_TenantId_TaskId_CreatedAt" ON "AutomationArtifacts" ("TenantId", "TaskId", "CreatedAt")"""
+            """CREATE INDEX IF NOT EXISTS "IX_AutomationArtifacts_TenantId_TaskId_CreatedAt" ON "AutomationArtifacts" ("TenantId", "TaskId", "CreatedAt")""",
+            """CREATE INDEX IF NOT EXISTS "IX_AgentPlans_TenantId_CompanyId_CreatedAt" ON "AgentPlans" ("TenantId", "CompanyId", "CreatedAt")"""
         ];
 
         foreach (var statement in statements)
