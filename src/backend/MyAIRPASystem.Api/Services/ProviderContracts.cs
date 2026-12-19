@@ -36,6 +36,16 @@ public interface IAuthenticationChallengeProvider
     Task<AuthenticationChallengeResult> PollAsync(AuthenticationChallengeContext context, CancellationToken cancellationToken);
 }
 
+
+public sealed record SmartCardCertificateSummary(string Thumbprint, string Subject, DateTime NotBeforeUtc, DateTime NotAfterUtc);
+public interface ISmartCardCertificateProvider
+{
+    string Key { get; }
+    bool IsSupported { get; }
+    Task<IReadOnlyList<SmartCardCertificateSummary>> ListCertificatesAsync(CancellationToken cancellationToken);
+    Task<byte[]> SignChallengeAsync(string thumbprint, ReadOnlyMemory<byte> challenge, CancellationToken cancellationToken);
+}
+
 public sealed record BrowserObservation(string Url, string Title, string TextSummary, string? ScreenshotReference);
 public sealed record BrowserAction(string Action, string Target, string? Value = null, bool Approved = false);
 public sealed record BrowserActionResult(bool Succeeded, string? EvidenceReference, string? ErrorCode = null);
