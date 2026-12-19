@@ -313,6 +313,7 @@ public sealed class TenantSecurityIntegrationTests
         });
         registration.EnsureSuccessStatusCode();
         using var initialJson = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
+        var accessToken = initialJson.RootElement.GetProperty("accessToken").GetString()!;
         var firstRefresh = initialJson.RootElement.GetProperty("refreshToken").GetString()!;
 
         var secondLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
@@ -341,10 +342,18 @@ public sealed class TenantSecurityIntegrationTests
         using var independentJson = JsonDocument.Parse(await independentSessionStillValid.Content.ReadAsStringAsync());
         var independentRotatedRefresh = independentJson.RootElement.GetProperty("refreshToken").GetString()!;
 
-        var logout = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = independentRotatedRefresh });
-        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout")
+        {
+            Content = JsonContent.Create(new { refreshToken = independentRotatedRefresh })
+        };
+        logout.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(logout)).StatusCode);
         var afterLogout = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = independentRotatedRefresh });
         Assert.Equal(HttpStatusCode.Unauthorized, afterLogout.StatusCode);
+
+        using var revokedAccess = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        revokedAccess.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(revokedAccess)).StatusCode);
     }
 
     private static async Task<Guid> CreateCompanyAsync(HttpClient client, string token, string name)
