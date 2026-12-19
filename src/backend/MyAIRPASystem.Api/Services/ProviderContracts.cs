@@ -8,6 +8,7 @@ public sealed record AgentResponse(string Provider, string Model, string Content
 public interface IAgentModelProvider
 {
     string Key { get; }
+    bool IsConfigured { get; }
     Task<AgentResponse> CompleteAsync(AgentRequest request, CancellationToken cancellationToken);
 }
 
