@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -45,6 +46,38 @@ public sealed class CredentialResolverTests
     }
 
     [Fact]
+    public async Task HashicorpVaultProviderResolvesKvV2FieldWithoutLoggingToken()
+    {
+        var tokenName = "MYAIRPA_VAULT_TOKEN_" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+        Environment.SetEnvironmentVariable(tokenName, "vault-token-never-log");
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"data":{"data":{"password":"vault-secret-value"}}}""")
+        });
+        var factory = new StubHttpClientFactory(handler);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Secrets:HashicorpVault:Address"] = "https://vault.example.test",
+            ["Secrets:HashicorpVault:TokenEnvironmentVariable"] = tokenName,
+            ["Secrets:HashicorpVault:Namespace"] = "tenant-a"
+        }).Build();
+        try
+        {
+            using var secret = await new HashicorpVaultSecretProvider(configuration, factory)
+                .ResolveAsync("vault://secret/tenant-a/company-a/portal/password", CancellationToken.None);
+
+            Assert.Equal("vault-secret-value", new string(secret.Value.Span));
+            Assert.Equal("/v1/secret/data/tenant-a/company-a/portal", handler.LastRequest!.RequestUri!.AbsolutePath);
+            Assert.Equal("vault-token-never-log", handler.LastRequest.Headers.GetValues("X-Vault-Token").Single());
+            Assert.Equal("tenant-a", handler.LastRequest.Headers.GetValues("X-Vault-Namespace").Single());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(tokenName, null);
+        }
+    }
+
+    [Fact]
     public async Task CredentialResolverRejectsReferencesOutsideTenantAndCompany()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -86,6 +119,21 @@ public sealed class CredentialResolverTests
         finally
         {
             Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class RecordingHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public HttpRequestMessage? LastRequest { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastRequest = request;
+            return Task.FromResult(respond(request));
         }
     }
 
