@@ -39,6 +39,7 @@
 - [x] Metadata-only durable execution checkpoints with sequence, stage, status, payload SHA-256 digest and tenant-scoped history API
 - [x] Exponential retry, manual retry, queued-task cancellation, running-task cooperative cancellation polling and expired worker-lease recovery
 - [x] Running-adapter cancellation integration test (CI Run #453 passed on Linux and Windows; adapter observed cancellation and task reached Cancelled)
+- [x] Multi-worker atomic-claim contention integration test (two concurrent BackgroundService workers contend for one task; adapter executes once and cancellation completes; CI Run #484 passed all five jobs)
 - [x] Adapter SDK contract, capability registry and adapter discovery API
 - [x] Explicit opt-in dry-run adapter (no external side effects)
 - [ ] Signed adapter manifest, versioning and isolation
