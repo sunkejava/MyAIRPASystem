@@ -13,13 +13,14 @@ Branch: main
 ## Implemented in this work (verification pending)
 
 ### P1 — Authentication/session security
+- JWT signing-key ring supports mounted secret files, 32-byte minimum strength, active kid selection and overlapping previous-key validation for rotation.
 - Persisted opaque refresh tokens; only SHA-256 token hashes are stored.
 - Single-use refresh rotation, independent session-family identifiers, replay detection and family-scoped revocation.
 - Refresh-token issuance, rotation, replay and revocation audit events; no raw refresh token is written to audit logs.
 - Access JWT jti revocation table and JwtBearer OnTokenValidated rejection; logout revokes the current access token when its bearer token is still valid.
 - Refresh endpoint and logout-by-refresh-token endpoint (logout works after the access JWT expires).
 - Frontend sessionStorage persistence, automatic refresh/retry on HTTP 401 and refresh-token revocation on logout.
-- Remaining: production signing-key/secret manager integration and rotation, secure HttpOnly cookie option/CSRF policy, security review and broader auth tests.
+- Remaining: managed cloud secret-provider integration, secure HttpOnly refresh-token cookie/CSRF deployment profile, formal key-rotation runbook, security review and broader auth tests.
 
 ### P2 — Runtime reliability
 - Per-claim LeaseId fencing, 30-second lease heartbeat, metadata-only lifecycle checkpoints and atomic sequence allocation.
