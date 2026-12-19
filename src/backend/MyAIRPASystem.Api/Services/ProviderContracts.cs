@@ -16,11 +16,13 @@ public sealed record SpeechRecognitionResult(string Text, string Language, bool 
 public interface ISpeechToTextProvider
 {
     string Key { get; }
+    bool IsConfigured { get; }
     IAsyncEnumerable<SpeechRecognitionResult> TranscribeAsync(IAsyncEnumerable<ReadOnlyMemory<byte>> audioFrames, string? language, CancellationToken cancellationToken);
 }
 public interface ITextToSpeechProvider
 {
     string Key { get; }
+    bool IsConfigured { get; }
     Task<Stream> SynthesizeAsync(string text, string? voice, CancellationToken cancellationToken);
 }
 
