@@ -63,3 +63,13 @@ public sealed class RefreshToken
     public DateTime ExpiresAt { get; set; }
     public DateTime? RevokedAt { get; set; }
 }
+
+public sealed class RevokedAccessToken
+{
+    public string TokenId { get; set; } = "";
+    public Guid UserId { get; set; }
+    public Guid TenantId { get; set; }
+    public DateTime ExpiresAt { get; set; }
+    public DateTime RevokedAt { get; set; } = DateTime.UtcNow;
+    public string? RevokedByIp { get; set; }
+}
