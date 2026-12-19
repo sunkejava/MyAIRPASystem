@@ -222,3 +222,8 @@ Worker 会从适配器结果中的受控证据引用登记截图等产物元数�
 ## JWT 签名密钥管理
 
 生产环境不要把 Jwt:SigningKey 写入 appsettings.json 或代码仓库。可使用部署平台注入的秘密配置，或挂载 Docker/Kubernetes Secret 文件并设置 MYAIRPA_JWT_SIGNING_KEY_FILE（或 Jwt:SigningKeyFile）。密钥至少 32 UTF-8 字节。支持 Jwt:SigningKeys:{keyId} 多密钥重叠验证和 Jwt:ActiveKeyId 指定当前签发密钥；轮换时先同时部署新旧密钥并将 ActiveKeyId 指向新密钥，等待最长 Access JWT 有效期后再移除旧密钥。服务不会输出密钥内容。
+
+
+## 适配器凭据解析
+
+适配器执行上下文提供可选 ICredentialResolver。解析时必须使用服务端上下文中的 TenantId/CompanyId/SystemId 和 CredentialReferenceId；凭据值仅以可释放的 SecretValue 返回，禁止写日志、结果 JSON 或任务检查点。内置 environment（env://变量名）和 mounted-file（file:///相对路径，根目录 Secrets:MountedFilesRoot，默认 /run/secrets）提供方；云端 Vault URI 目前仅支持保存引用元数据，必须安装相应 provider 后才能实际解析。
