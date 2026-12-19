@@ -146,3 +146,14 @@ Docker Compose 默认不启用 Playwright，也不预装浏览器二进制；需
 
 ## 实时任务状态
 任务状态通过租户隔离的 SignalR Hub 推送到已登录前端；连接失败时仍可使用手动刷新。WebSocket 认证使用短期 JWT，请勿在自定义代理或访问日志中记录 access_token 查询参数。
+
+## Windows UKey / CA 证书访问（受限能力）
+
+在安装了厂商 CSP/KSP 驱动、并以交互式 Windows 用户运行 API/Worker 的主机上，可通过 Windows CurrentUser 证书存储访问带私钥的证书：
+
+- GET /api/v1/smartcards/certificates 仅返回证书摘要，不导出证书私钥。
+- POST /api/v1/smartcards/sign 仅允许对已审批任务中处于 WaitingForUser 的 UKey/CA 挑战签名；挑战长度限制 4096 字节。
+- RSA 私钥操作交由 Windows CSP/KSP 完成，硬件令牌可显示厂商原生 PIN 提示框；应用不接收、不保存、不记录 PIN。
+- Linux/Docker 默认返回 503，不会模拟或绕过硬件认证。
+
+当前实现覆盖 Windows 证书枚举和 RSA 挑战签名；具体厂商驱动兼容性、国密算法、证书链校验及业务系统签名协议仍需按目标 UKey/CA 厂商验证。
