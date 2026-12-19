@@ -83,7 +83,7 @@
 
 ## P6 — Frontend and operations (in progress)
 - [x] JWT login/register screen and tenant-scoped task workspace
-- [x] Authenticated session inventory and per-session-family revocation UI (list, status and revoke; self-revocation clears local authentication; explains immediate `sid` access-token revocation and legacy-token expiry caveat)
+- [x] Authenticated session inventory and per-session-family revocation UI (list, status and revoke; self-revocation clears local authentication; explains immediate `sid` access-token revocation and legacy-token expiry caveat; CI Run #511 passed)
 - [x] Company listing/creation and task dispatch UI
 - [x] System/adapter management UI
 - [x] Approval and authentication challenge center; task retry/cancel/approval controls
