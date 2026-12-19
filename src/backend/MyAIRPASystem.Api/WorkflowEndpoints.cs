@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using MyAIRPASystem.Api.Data;
+using MyAIRPASystem.Api.Services;
 
 namespace MyAIRPASystem.Api;
 
@@ -127,19 +128,38 @@ public static class WorkflowEndpoints
             var tenantId = principal.GetTenantId();
             var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, ct);
             if (task is null) return Results.NotFound();
-            if (task.Status is "Running") return Results.Conflict(new { message = "任务正在执行；当前执行器尚未接入协作式取消，不能假报已取消" });
-            if (task.Status is "Succeeded" or "Failed" or "Cancelled") return Results.Conflict(new { message = "任务已处于终态" });
-            task.Status = "Cancelled";
-            task.CompletedAt = DateTime.UtcNow;
+            if (task.Status is "Succeeded" or "Failed" or "Cancelled")
+                return Results.Conflict(new { message = "任务已经结束，不能取消。" });
+
+            var running = task.Status == "Running";
+            task.CancelRequestedAt ??= DateTime.UtcNow;
+            if (running)
+            {
+                task.LastError = "已请求取消，正在等待执行器安全停止。";
+            }
+            else
+            {
+                task.Status = "Cancelled";
+                task.CompletedAt = DateTime.UtcNow;
+                task.LeaseExpiresAt = null;
+                task.LeaseId = null;
+            }
+
             await db.AuthChallenges.Where(x => x.TaskId == taskId && x.TenantId == tenantId && x.Status == "WaitingForUser")
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "Cancelled"), ct);
-            task.LeaseExpiresAt = null;
             var pendingApprovals = await db.TaskApprovals.Where(x => x.TaskId == taskId && x.TenantId == tenantId && x.Status == "Pending")
                 .ToListAsync(ct);
-            foreach (var approval in pendingApprovals) { approval.Status = "Cancelled"; approval.DecidedAt = DateTime.UtcNow; }
-            db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.cancelled", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
+            foreach (var approval in pendingApprovals)
+            {
+                approval.Status = "Cancelled";
+                approval.DecidedAt = DateTime.UtcNow;
+                approval.DecidedByUserId = principal.GetUserId();
+            }
+
+            await TaskCheckpointWriter.AppendAsync(db, task, running ? "CancellationRequested" : "CancelledBeforeExecution", task.Status, null, ct);
+            db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.cancel_requested", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
             await db.SaveChangesAsync(ct);
-            return Results.Ok(task);
+            return running ? Results.Accepted($"/api/v1/tasks/{task.Id}", task) : Results.Ok(task);
         }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 
         api.MapPost("/tasks/{taskId:guid}/retry", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
