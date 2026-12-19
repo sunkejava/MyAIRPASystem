@@ -78,3 +78,7 @@ Branch: main
 - Commit: `899c8cd913b1a9c2a3c294903cd412366aba516b`.
 - CI run #445 was queued for the session-management changes; this new cancellation test commit requires its own CI run. Do not mark the roadmap item complete until Linux and Windows test jobs pass.
 - Next: validate CI, then add concurrent lease contention coverage using independent service scopes/DbContexts and a shared SQLite database.
+
+
+- Follow-up test-host DI fix: register the blocking adapter as a concrete singleton and expose the same instance through IAutomationSystemAdapter so the test can observe cancellation; commit `3a14ff5e1a4ae00ddc8d376bede709964a0a669e`.
+- CI run #449 (`3a14ff5e1a4ae00ddc8d376bede709964a0a669e`) is queued. Earlier run #446 tests the first version of the new cancellation test and may not include this DI correction. Validate #449, not just #446, before accepting the test.
