@@ -225,7 +225,7 @@ public static class WorkflowEndpoints
                 string.IsNullOrWhiteSpace(request.VaultProvider) || string.IsNullOrWhiteSpace(request.SecretReference))
                 return Results.BadRequest(new { message = "凭据名称、类型、Vault 提供方和引用必填" });
             if (!Uri.TryCreate(request.SecretReference, UriKind.Absolute, out var secretUri) ||
-                !new[] { "vault", "azure-keyvault", "aws-secretsmanager", "op", "1password", "gcp-secretmanager" }.Contains(secretUri.Scheme, StringComparer.OrdinalIgnoreCase) ||
+                !new[] { "vault", "azure-keyvault", "aws-secretsmanager", "op", "1password", "gcp-secretmanager", "env", "file" }.Contains(secretUri.Scheme, StringComparer.OrdinalIgnoreCase) ||
                 !string.IsNullOrEmpty(secretUri.UserInfo) || !string.IsNullOrEmpty(secretUri.Query) ||
                 !string.IsNullOrEmpty(secretUri.Fragment) || request.SecretReference.Length > 500)
                 return Results.BadRequest(new { message = "SecretReference 必须是受支持的外部 Vault URI，不能包含 userinfo、query 或 fragment；禁止提交明文密码、PIN、验证码或密钥" });
