@@ -25,6 +25,8 @@ jobs:
       - working-directory: src/frontend
         run: npm install
       - working-directory: src/frontend
+        run: npm audit --audit-level=high
+      - working-directory: src/frontend
         run: npm run build
 
   containers:
