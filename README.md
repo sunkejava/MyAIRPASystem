@@ -190,3 +190,8 @@ Owner/Admin 可调用 `PUT /api/v1/systems/{systemId}/configuration` 为企业�
 ## 任务取消
 
 已创建但尚未运行的任务可通过 POST /api/v1/tasks/{taskId}/cancel 取消；运行中的任务会记录取消请求，Worker 每秒轮询并向适配器传递取消令牌。实际停止速度取决于适配器是否正确响应 CancellationToken。任务取消按租户隔离并写入审计日志。
+
+
+## Refresh Token 安全机制
+
+注册和登录返回短期 Access Token 与不透明 Refresh Token。Refresh Token 仅以 SHA-256 哈希保存，刷新时单次轮换；检测到旧 Token 重放会撤销该用户所有仍有效的 Refresh Token。登录态退出接口为 POST /api/v1/auth/logout（需要 Bearer Access Token）。Access JWT 在自身有效期内不会因 Refresh Token 撤销而即时失效，请在生产环境配置较短的 Jwt:ExpiresMinutes，并通过 HTTPS 传输和安全保存 Refresh Token。
