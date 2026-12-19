@@ -26,10 +26,10 @@ public sealed class PasswordService : IPasswordService
         } catch (FormatException) { return false; }
     }
 }
-public interface ITokenService { TokenResponse Create(AppUser user); }
+public interface ITokenService { TokenResponse Create(AppUser user, string? refreshToken = null); }
 public sealed class TokenService(IConfiguration configuration) : ITokenService
 {
-    public TokenResponse Create(AppUser user)
+    public TokenResponse Create(AppUser user, string? refreshToken = null)
     {
         var key = configuration["Jwt:SigningKey"] ?? throw new InvalidOperationException("缺少 Jwt:SigningKey");
         var issuer = configuration["Jwt:Issuer"] ?? "MyAIRPASystem"; var audience = configuration["Jwt:Audience"] ?? "MyAIRPASystem.Client";
@@ -37,7 +37,7 @@ public sealed class TokenService(IConfiguration configuration) : ITokenService
         var claims = new[] { new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(ClaimTypes.Email, user.Email), new Claim("tenant_id", user.TenantId.ToString()), new Claim(ClaimTypes.Role, user.Role) };
         var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256);
         var jwt = new JwtSecurityToken(issuer, audience, claims, expires: expires, signingCredentials: credentials);
-        return new TokenResponse(new JwtSecurityTokenHandler().WriteToken(jwt), expires, user.Id, user.TenantId, user.Email, user.DisplayName, user.Role);
+        return new TokenResponse(new JwtSecurityTokenHandler().WriteToken(jwt), expires, user.Id, user.TenantId, user.Email, user.DisplayName, user.Role, refreshToken);
     }
 }
-public sealed record TokenResponse(string AccessToken, DateTime ExpiresAtUtc, Guid UserId, Guid TenantId, string Email, string DisplayName, string Role);
+public sealed record TokenResponse(string AccessToken, DateTime ExpiresAtUtc, Guid UserId, Guid TenantId, string Email, string DisplayName, string Role, string? RefreshToken = null);
