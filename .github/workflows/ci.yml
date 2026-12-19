@@ -55,5 +55,7 @@ jobs:
       - run: dotnet restore src/backend/MyAIRPASystem.sln
       - name: Build Windows UIA process allowlist and smart-card host
         run: dotnet build src/backend/MyAIRPASystem.sln --no-restore --configuration Release
+      - name: Audit Windows-specific dependencies
+        run: dotnet list src/backend/MyAIRPASystem.sln package --vulnerable --include-transitive
       - name: Run Windows regression tests
         run: dotnet test src/backend/MyAIRPASystem.sln --no-build --configuration Release
