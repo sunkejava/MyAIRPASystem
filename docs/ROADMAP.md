@@ -27,6 +27,7 @@
 - [x] Integration tests for tenant isolation, cross-tenant system creation, role enforcement, registration and login
 - [x] Login/register IP rate limiting
 - [x] Hashed opaque refresh tokens, single-use rotation, per-session-family replay revocation, logout and immediate Access JWT revocation by jti
+- [ ] Authenticated session inventory and per-session-family revocation (implementation + integration test committed; awaiting CI)
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 - [x] Mounted-secret JWT signing key source, minimum-strength validation and overlapping key-id rotation/verification
 - [ ] Managed cloud secret-provider integration, secure HttpOnly refresh-token cookie/CSRF deployment profile and formal rotation runbook
