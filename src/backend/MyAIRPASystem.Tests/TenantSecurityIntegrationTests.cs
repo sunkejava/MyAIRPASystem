@@ -400,6 +400,7 @@ public sealed class TenantSecurityIntegrationTests
         operatorLogin.EnsureSuccessStatusCode();
         using var operatorJson = JsonDocument.Parse(await operatorLogin.Content.ReadAsStringAsync());
         var operatorAccessToken = operatorJson.RootElement.GetProperty("accessToken").GetString()!;
+        var operatorRefreshToken = operatorJson.RootElement.GetProperty("refreshToken").GetString()!;
 
         var adminLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
         {
@@ -445,6 +446,8 @@ public sealed class TenantSecurityIntegrationTests
         using var updatedJson = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
         Assert.Equal("Viewer", updatedJson.RootElement.GetProperty("role").GetString());
         Assert.True(updatedJson.RootElement.GetProperty("enabled").GetBoolean());
+        var revokedOperatorRefresh = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = operatorRefreshToken });
+        Assert.Equal(HttpStatusCode.Unauthorized, revokedOperatorRefresh.StatusCode);
 
         using var staleRoleToken = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
         staleRoleToken.Headers.Authorization = new AuthenticationHeaderValue("Bearer", operatorAccessToken);
