@@ -391,7 +391,7 @@ public sealed class TenantSecurityIntegrationTests
         }
 
         var operatorId = await CreateMember("managed-operator@example.test", "Operator");
-        var adminId = await CreateMember("managed-admin@example.test", "Admin");
+        await CreateMember("managed-admin@example.test", "Admin");
 
         var adminLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
         {
@@ -409,15 +409,15 @@ public sealed class TenantSecurityIntegrationTests
         adminAttempt.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(adminAttempt)).StatusCode);
 
-        using var selfAttempt = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{Guid.Parse(System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new { userId = Guid.Empty })).RootElement.GetProperty("userId").GetString() ?? Guid.Empty.ToString())}/access");
-        selfAttempt.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
-        // The owner's identity is obtained from the authenticated /me endpoint rather than inferred from registration data.
         using var me = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
         me.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
         using var meJson = JsonDocument.Parse(await (await client.SendAsync(me)).Content.ReadAsStringAsync());
         var ownerId = meJson.RootElement.GetProperty("userId").GetGuid();
-        selfAttempt.RequestUri = new Uri($"/api/v1/users/{ownerId}/access", UriKind.Relative);
-        selfAttempt.Content = JsonContent.Create(new { role = "Viewer", enabled = false });
+        using var selfAttempt = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{ownerId}/access")
+        {
+            Content = JsonContent.Create(new { role = "Viewer", enabled = false })
+        };
+        selfAttempt.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
         Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(selfAttempt)).StatusCode);
 
         using var foreignAttempt = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{operatorId}/access")
@@ -444,7 +444,6 @@ public sealed class TenantSecurityIntegrationTests
             password = "a-long-test-password-123"
         });
         Assert.Equal(HttpStatusCode.Unauthorized, disabledLogin.StatusCode);
-        Assert.NotEqual(Guid.Empty, adminId);
     }
 
     [Fact]
