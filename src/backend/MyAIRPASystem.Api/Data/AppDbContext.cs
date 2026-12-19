@@ -11,6 +11,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AuthChallenge> AuthChallenges => Set<AuthChallenge>();
     public DbSet<TaskApproval> TaskApprovals => Set<TaskApproval>();
     public DbSet<CredentialReference> CredentialReferences => Set<CredentialReference>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Tenant>().HasIndex(x => x.Code).IsUnique();
@@ -25,5 +26,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<AuthChallenge>().HasIndex(x => new { x.TenantId, x.Status, x.ExpiresAt });
         b.Entity<TaskApproval>().HasIndex(x => new { x.TenantId, x.TaskId, x.Status });
         b.Entity<CredentialReference>().HasIndex(x => new { x.TenantId, x.CompanyId, x.Name }).IsUnique();
+        b.Entity<RefreshToken>().HasIndex(x => x.TokenHash).IsUnique();
+        b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAt });
+        b.Entity<RefreshToken>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
