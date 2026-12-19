@@ -316,6 +316,15 @@ public sealed class TenantSecurityIntegrationTests
         var accessToken = initialJson.RootElement.GetProperty("accessToken").GetString()!;
         var firstRefresh = initialJson.RootElement.GetProperty("refreshToken").GetString()!;
 
+        var secondLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email = "refresh-owner@example.test",
+            password = "a-long-test-password-123"
+        });
+        secondLogin.EnsureSuccessStatusCode();
+        using var secondLoginJson = JsonDocument.Parse(await secondLogin.Content.ReadAsStringAsync());
+        var independentSessionRefresh = secondLoginJson.RootElement.GetProperty("refreshToken").GetString()!;
+
         var rotate = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = firstRefresh });
         Assert.Equal(HttpStatusCode.OK, rotate.StatusCode);
         using var rotatedJson = JsonDocument.Parse(await rotate.Content.ReadAsStringAsync());
@@ -327,6 +336,9 @@ public sealed class TenantSecurityIntegrationTests
 
         var familyRevoked = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = secondRefresh });
         Assert.Equal(HttpStatusCode.Unauthorized, familyRevoked.StatusCode);
+
+        var independentSessionStillValid = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = independentSessionRefresh });
+        Assert.Equal(HttpStatusCode.OK, independentSessionStillValid.StatusCode);
 
         using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout")
         {
