@@ -38,7 +38,7 @@ public static class AgentEndpoints
                 requiresHumanApproval: boolean,
                 humanCheckpoints: string[],
                 assumptions: string[]。
-                target 只能填写经过确认的页面 URL 或 CSS 选择器；不得生成密码、OTP、PIN、私钥、证书内容或验证码值。
+                target 只能填写经过确认的页面 URL、CSS 选择器或 UI Automation AutomationId/Name；不得生成密码、OTP、PIN、私钥、证书内容或验证码值。若 processName 非空，表示 Windows UIA 计划，禁止生成 navigate 动作，只使用 observe/fill/click/submit。
                 任何申报提交、付款、删除、批量修改、不可逆操作必须标记 high 并 requiresHumanApproval=true。
                 如果信息不足或涉及验证码、扫码、UKey/CA，请将对应步骤标记为 human。
                 """;
