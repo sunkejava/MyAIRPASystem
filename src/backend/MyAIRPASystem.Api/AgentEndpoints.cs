@@ -13,8 +13,10 @@ public static class AgentEndpoints
     {
         var api = endpoints.MapGroup("/api/v1").RequireAuthorization();
 
+        api.MapGet("/agent/providers", (IAgentModelRouter router) =>
+            Results.Ok(router.GetHealth()));
         api.MapPost("/agent/plan", async (AgentPlanRequest request, ClaimsPrincipal principal, AppDbContext db,
-            IAgentModelProvider provider, IConfiguration configuration, CancellationToken ct) =>
+            IAgentModelRouter provider, IConfiguration configuration, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Instruction) || request.Instruction.Length > 4000)
                 return Results.BadRequest(new { message = "任务描述必填且不能超过 4000 字" });
