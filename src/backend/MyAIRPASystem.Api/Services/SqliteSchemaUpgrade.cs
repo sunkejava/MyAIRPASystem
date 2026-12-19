@@ -19,7 +19,7 @@ public static class SqliteSchemaUpgrade
             ("Users", "PasswordHash", "TEXT NOT NULL DEFAULT ''"),
             ("Users", "Role", "TEXT NOT NULL DEFAULT 'Viewer'"),
             ("Users", "Enabled", "INTEGER NOT NULL DEFAULT 1"),
-            ("Users", "CreatedAt", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"),
+            ("Users", "CreatedAt", "TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.0000000Z'"),
             ("Users", "LastLoginAt", "TEXT NULL"),
             ("Companies", "Code", "TEXT NOT NULL DEFAULT ''"),
             ("Systems", "Code", "TEXT NOT NULL DEFAULT ''"),
@@ -44,6 +44,7 @@ public static class SqliteSchemaUpgrade
         await db.Database.ExecuteSqlRawAsync("UPDATE Companies SET Code = 'legacy-' || Id WHERE Code IS NULL OR Code = ''", cancellationToken);
         await db.Database.ExecuteSqlRawAsync("UPDATE Systems SET Code = 'legacy-' || Id WHERE Code IS NULL OR Code = ''", cancellationToken);
         await db.Database.ExecuteSqlRawAsync("UPDATE Users SET NormalizedEmail = UPPER(Email) WHERE NormalizedEmail IS NULL OR NormalizedEmail = ''", cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("UPDATE Users SET CreatedAt = CURRENT_TIMESTAMP WHERE CreatedAt = '1970-01-01T00:00:00.0000000Z'", cancellationToken);
         await db.Database.ExecuteSqlRawAsync("UPDATE AutomationTasks SET TraceId = lower(hex(randomblob(16))) WHERE TraceId IS NULL OR TraceId = ''", cancellationToken);
 
         await CreateIndexesAsync(db, cancellationToken);
@@ -86,7 +87,7 @@ public static class SqliteSchemaUpgrade
             ("Users", "PasswordHash") => "ALTER TABLE \"Users\" ADD COLUMN \"PasswordHash\" TEXT NOT NULL DEFAULT ''",
             ("Users", "Role") => "ALTER TABLE \"Users\" ADD COLUMN \"Role\" TEXT NOT NULL DEFAULT 'Viewer'",
             ("Users", "Enabled") => "ALTER TABLE \"Users\" ADD COLUMN \"Enabled\" INTEGER NOT NULL DEFAULT 1",
-            ("Users", "CreatedAt") => "ALTER TABLE \"Users\" ADD COLUMN \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",
+            ("Users", "CreatedAt") => "ALTER TABLE \"Users\" ADD COLUMN \"CreatedAt\" TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.0000000Z'",
             ("Users", "LastLoginAt") => "ALTER TABLE \"Users\" ADD COLUMN \"LastLoginAt\" TEXT NULL",
             ("Companies", "Code") => "ALTER TABLE \"Companies\" ADD COLUMN \"Code\" TEXT NOT NULL DEFAULT ''",
             ("Systems", "Code") => "ALTER TABLE \"Systems\" ADD COLUMN \"Code\" TEXT NOT NULL DEFAULT ''",
