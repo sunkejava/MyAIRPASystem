@@ -218,14 +218,17 @@ api.MapPost("/tasks/{taskId:guid}/configure", async (Guid taskId, ConfigureTaskR
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 api.MapGet("/tasks", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
     Results.Ok(await db.AutomationTasks.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId()).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct)));
-api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principal, AppDbContext db, ITaskDispatcher dispatcher, CancellationToken ct) =>
+api.MapPost("/tasks", async (CreateTaskApiRequest request, ClaimsPrincipal principal, AppDbContext db, ITaskDispatcher dispatcher, CancellationToken ct) =>
 {
     var tenantId = principal.GetTenantId();
     if (request.CompanyId == Guid.Empty || string.IsNullOrWhiteSpace(request.Instruction)) return Results.BadRequest(new { message = "CompanyId 和 Instruction 为必填项" });
     if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId && x.TenantId == tenantId, ct)) return Results.NotFound(new { message = "企业不存在" });
     if (request.SystemId.HasValue && !await db.Systems.AnyAsync(x => x.Id == request.SystemId && x.CompanyId == request.CompanyId, ct)) return Results.BadRequest(new { message = "自动化系统不属于指定企业" });
-    var task = await dispatcher.DispatchAsync(new CreateTaskRequest(tenantId, request.CompanyId, request.SystemId, request.Instruction, request.InputMode), ct);
-    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.created", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
+    var userId = principal.GetUserId();
+    var task = await dispatcher.DispatchAsync(new CreateTaskRequest(tenantId, userId, request.CompanyId, request.SystemId, request.Instruction, request.InputMode, request.RequiresApproval), ct);
+    if (request.RequiresApproval)
+        db.TaskApprovals.Add(new TaskApproval { TenantId = tenantId, TaskId = task.Id, RequestedByUserId = userId, Reason = "任务创建时标记为高风险，执行前需要审批。" });
+    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = userId, Action = "task.created", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
     await db.SaveChangesAsync(ct);
     return Results.Accepted($"/api/v1/tasks/{task.Id}", task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
@@ -247,7 +250,8 @@ public sealed record RegisterRequest(string TenantName, string Email, string Pas
 public sealed record LoginRequest(string Email, string Password);
 public sealed record CreateCompanyRequest(string Name, string? Code);
 public sealed record CreateSystemRequest(Guid CompanyId, string Name, string? Code, string AdapterKey);
-public sealed record CreateTaskRequest(Guid TenantId, Guid CompanyId, Guid? SystemId, string Instruction, string? InputMode);
+public sealed record CreateTaskApiRequest(Guid CompanyId, Guid? SystemId, string Instruction, string? InputMode, bool RequiresApproval = false);
+public sealed record CreateTaskRequest(Guid TenantId, Guid CreatedByUserId, Guid CompanyId, Guid? SystemId, string Instruction, string? InputMode, bool RequiresApproval = false);
 internal static class ClaimsPrincipalExtensions
 {
     public static Guid GetTenantId(this ClaimsPrincipal principal) =>
