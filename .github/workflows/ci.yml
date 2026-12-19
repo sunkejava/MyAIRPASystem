@@ -26,3 +26,12 @@ jobs:
         run: npm install
       - working-directory: src/frontend
         run: npm run build
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker build -f src/backend/MyAIRPASystem.Api/Dockerfile -t myairpa-backend:ci .
+      - name: Build frontend image
+        run: docker build -f src/frontend/Dockerfile -t myairpa-frontend:ci .
