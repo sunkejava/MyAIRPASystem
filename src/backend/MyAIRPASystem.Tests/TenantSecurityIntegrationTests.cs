@@ -333,6 +333,13 @@ public sealed class TenantSecurityIntegrationTests
         var accessToken = initial.RootElement.GetProperty("accessToken").GetString()!;
         var firstRefresh = initial.RootElement.GetProperty("refreshToken").GetString()!;
 
+        using var initialList = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/sessions");
+        initialList.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        var initialListed = await client.SendAsync(initialList);
+        initialListed.EnsureSuccessStatusCode();
+        using var initialSessions = JsonDocument.Parse(await initialListed.Content.ReadAsStringAsync());
+        var firstFamily = Assert.Single(initialSessions.RootElement.EnumerateArray()).GetProperty("familyId").GetGuid();
+
         var secondLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             email = "session-owner@example.test",
@@ -348,7 +355,6 @@ public sealed class TenantSecurityIntegrationTests
         listed.EnsureSuccessStatusCode();
         using var sessions = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());
         Assert.Equal(2, sessions.RootElement.GetArrayLength());
-        var firstFamily = sessions.RootElement[1].GetProperty("familyId").GetGuid();
 
         using var revoke = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/auth/sessions/{firstFamily}/revoke");
         revoke.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
