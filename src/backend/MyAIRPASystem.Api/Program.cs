@@ -35,6 +35,16 @@ if (OperatingSystem.IsWindows())
     builder.Services.AddSingleton<ISmartCardCertificateProvider, WindowsSmartCardCertificateProvider>();
 else
     builder.Services.AddSingleton<ISmartCardCertificateProvider, UnsupportedSmartCardCertificateProvider>();
+builder.Services.AddSingleton<IWindowsDesktopExecutor, UnsupportedWindowsDesktopExecutor>();
+#if WINDOWS
+if (builder.Configuration.GetValue<bool>("Desktop:EnableUIA") &&
+    (builder.Configuration.GetSection("Desktop:AllowedProcessNames").Get<string[]>()?.Length ?? 0) > 0)
+{
+    builder.Services.AddSingleton<FlaUiWindowsDesktopExecutor>();
+    builder.Services.AddSingleton<IWindowsDesktopExecutor>(sp => sp.GetRequiredService<FlaUiWindowsDesktopExecutor>());
+    builder.Services.AddSingleton<IAutomationSystemAdapter, WindowsDesktopAutomationAdapter>();
+}
+#endif
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32)
     throw new InvalidOperationException("必须配置 Jwt:SigningKey，且至少 32 字节。");
