@@ -14,6 +14,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RevokedAccessToken> RevokedAccessTokens => Set<RevokedAccessToken>();
     public DbSet<AutomationTaskCheckpoint> TaskCheckpoints => Set<AutomationTaskCheckpoint>();
+    public DbSet<AutomationArtifact> AutomationArtifacts => Set<AutomationArtifact>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Tenant>().HasIndex(x => x.Code).IsUnique();
@@ -39,5 +40,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<AutomationTaskCheckpoint>().HasOne<AutomationTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<AutomationTaskCheckpoint>().HasIndex(x => new { x.TaskId, x.Sequence }).IsUnique();
         b.Entity<AutomationTaskCheckpoint>().HasIndex(x => new { x.TenantId, x.TaskId, x.CreatedAt });
+        b.Entity<AutomationArtifact>().HasIndex(x => new { x.TaskId, x.StorageKey }).IsUnique();
+        b.Entity<AutomationArtifact>().HasIndex(x => new { x.TenantId, x.TaskId, x.CreatedAt });
+        b.Entity<AutomationArtifact>().HasOne<AutomationTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
     }
 }
