@@ -4,11 +4,12 @@ import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workf
 type User={userId:string;tenantId:string;email:string;role:string}
 type Company={id:string;name:string}
 type Task={id:string;instruction:string;status:string;createdAt:string;traceId:string}
+type System={id:string;name:string;adapterKey:string;enabled:boolean}
 const api=import.meta.env.VITE_API_BASE_URL||'http://localhost:5000'
 const token=ref(sessionStorage.getItem('myairpa_token')||'')
-const user=ref<User|null>(null),companies=ref<Company[]>([]),tasks=ref<Task[]>([])
+const user=ref<User|null>(null),companies=ref<Company[]>([]),systems=ref<System[]>([]),tasks=ref<Task[]>([])
 const email=ref(''),password=ref(''),tenantName=ref(''),displayName=ref(''),companyName=ref('')
-const instruction=ref(''),companyId=ref(''),mode=ref<'login'|'register'>('login'),busy=ref(false),error=ref(''),active=ref('overview')
+const instruction=ref(''),companyId=ref(''),systemId=ref(''),systemName=ref(''),adapterKey=ref('dry-run'),mode=ref<'login'|'register'>('login'),busy=ref(false),error=ref(''),active=ref('overview')
 const ready=computed(()=>!!token.value&&!!user.value)
 const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${token.value}`})
 async function apiCall(path:string,init:RequestInit={}) {
@@ -29,10 +30,12 @@ async function auth(){
 }
 function logout(){token.value='';user.value=null;companies.value=[];tasks.value=[];sessionStorage.removeItem('myairpa_token')}
 async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks()])}
-async function loadCompanies(){companies.value=await apiCall('/api/v1/companies');if(!companies.value.some(x=>x.id===companyId.value))companyId.value=companies.value[0]?.id||''}
+async function loadCompanies(){companies.value=await apiCall('/api/v1/companies');if(!companies.value.some(x=>x.id===companyId.value))companyId.value=companies.value[0]?.id||'';await loadSystems()}
+async function loadSystems(){if(!companyId.value){systems.value=[];systemId.value='';return}systems.value=await apiCall('/api/v1/systems?companyId='+encodeURIComponent(companyId.value));if(!systems.value.some(x=>x.id===systemId.value))systemId.value=systems.value[0]?.id||''}
+async function createSystem(){try{await apiCall('/api/v1/systems',{method:'POST',body:JSON.stringify({companyId:companyId.value,name:systemName.value,adapterKey:adapterKey.value})});systemName.value='';await loadSystems()}catch(e){error.value=e instanceof Error?e.message:'创建系统失败'}}
 async function loadTasks(){tasks.value=await apiCall('/api/v1/tasks')}
 async function createCompany(){try{await apiCall('/api/v1/companies',{method:'POST',body:JSON.stringify({name:companyName.value})});companyName.value='';await loadCompanies()}catch(e){error.value=e instanceof Error?e.message:'创建失败'}}
-async function dispatch(){try{await apiCall('/api/v1/tasks',{method:'POST',body:JSON.stringify({companyId:companyId.value,instruction:instruction.value,inputMode:'Text'})});instruction.value='';await loadTasks()}catch(e){error.value=e instanceof Error?e.message:'派发失败'}}
+async function dispatch(){try{await apiCall('/api/v1/tasks',{method:'POST',body:JSON.stringify({companyId:companyId.value,systemId:systemId.value||null,instruction:instruction.value,inputMode:'Text'})});instruction.value='';await loadTasks()}catch(e){error.value=e instanceof Error?e.message:'派发失败'}}
 onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
 </script>
 <template>
@@ -57,11 +60,13 @@ onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
  <main class="main"><header><div><span class="eyebrow">AUTOMATION COMMAND CENTER</span><h1>智能自动化工作台</h1><p>{{user?.email}} · {{user?.role}}</p></div><button class="logout-button" @click="logout"><LogOut :size="16"/>退出</button></header>
  <p v-if="error" class="error-banner">{{error}}</p><section class="hero"><div><span class="pill"><span class="dot"></span>已通过身份认证</span><h2>你好，今天有什么任务？</h2><p>描述你想完成的工作，AI 将规划步骤并调用已授权的自动化能力。</p></div><div class="hero-art"><div class="orb orb1"></div><div class="orb orb2"></div><Bot :size="76"/></div></section>
  <section class="dispatch card"><div class="section-heading"><div><span class="eyebrow">NEW AUTOMATION</span><h3>派发新任务</h3></div><span class="hint">租户范围由服务端身份验证决定</span></div>
- <div class="scope"><label>目标企业<select v-model="companyId"><option value="" disabled>请选择企业</option><option v-for="c in companies" :key="c.id" :value="c.id">{{c.name}}</option></select></label></div>
+ <div class="scope"><label>目标企业<select v-model="companyId" @change="loadSystems"><option value="" disabled>请选择企业</option><option v-for="c in companies" :key="c.id" :value="c.id">{{c.name}}</option></select></label></div>
  <textarea v-model="instruction" placeholder="例如：登录 A 系统，查询本月社保缴纳记录并下载报表……"></textarea>
  <div class="composer-foot"><span class="hint">高风险操作将在执行前请求确认</span><button class="primary" :disabled="!instruction.trim()||!companyId" @click="dispatch"><Plus :size="17"/>派发任务</button></div></section>
  <section class="stats"><div class="stat card"><span>任务总数</span><b>{{tasks.length}}</b><small>最近 100 条</small></div><div class="stat card"><span>执行中</span><b>{{tasks.filter(t=>t.status==='Running').length}}</b><small>实时状态</small></div><div class="stat card"><span>已完成</span><b>{{tasks.filter(t=>t.status==='Succeeded').length}}</b><small>成功任务</small></div><div class="stat card"><span>企业数量</span><b>{{companies.length}}</b><small>当前租户范围</small></div></section>
- <section v-if="active==='companies'" class="card task-panel"><div class="section-heading"><h3>企业管理</h3></div><div class="company-create"><input v-model="companyName" placeholder="新企业名称"/><button class="primary" :disabled="!companyName.trim()||!['Owner','Admin'].includes(user?.role||'')" @click="createCompany"><Plus :size="16"/>添加企业</button></div><div v-for="c in companies" :key="c.id" class="task-row"><Building2/><b>{{c.name}}</b></div></section>
+ <section v-if="active==='companies'" class="card task-panel"><div class="section-heading"><h3>企业管理</h3></div><div class="company-create"><input v-model="companyName" placeholder="新企业名称"/><button class="primary" :disabled="!companyName.trim()||!['Owner','Admin'].includes(user?.role||'')" @click="createCompany"><Plus :size="16"/>添加企业</button></div><div v-for="c in companies" :key="c.id" class="task-row"><Building2/><b>{{c.name}}</b></div>
+ <div class="section-heading"><h3>系统适配器</h3></div><div class="company-create"><select v-model="companyId" @change="loadSystems"><option v-for="c in companies" :key="c.id" :value="c.id">{{c.name}}</option></select><input v-model="systemName" placeholder="系统名称"/><input v-model="adapterKey" placeholder="适配器 Key（如 dry-run）"/><button class="primary" :disabled="!companyId||!systemName.trim()||!['Owner','Admin'].includes(user?.role||'')" @click="createSystem"><Plus :size="16"/>添加系统</button></div>
+ <div v-for="s in systems" :key="s.id" class="task-row"><Workflow/><div class="task-info"><b>{{s.name}}</b><small>{{s.adapterKey}} · {{s.id}}</small></div><span class="status">{{s.enabled?'启用':'停用'}}</span></div></section>
  <section v-else class="card task-panel"><div class="section-heading"><h3>最近任务</h3><button class="text-button" @click="loadTasks"><RefreshCw :size="15"/>刷新</button></div>
  <div v-if="tasks.length" class="task-list"><div v-for="t in tasks" :key="t.id" class="task-row"><div class="task-icon"><Workflow/></div><div class="task-info"><b>{{t.instruction}}</b><small>{{t.traceId}} · {{new Date(t.createdAt).toLocaleString()}}</small></div><span class="status">{{t.status}}</span></div></div>
  <div v-else class="empty"><div class="empty-icon"><ClipboardList :size="25"/></div><b>还没有自动化任务</b><span>派发第一个任务，开始构建自动化工作流。</span></div></section>
