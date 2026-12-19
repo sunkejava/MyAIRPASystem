@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
 using MyAIRPASystem.Api.Data;
 
 namespace MyAIRPASystem.Api.Services;
 
 /// <summary>
-/// Appends a metadata-only execution checkpoint. Payloads are represented by a SHA-256 digest;
-/// raw instructions, credentials, provider responses and artifacts are never copied here.
+/// Appends a metadata-only execution checkpoint using one atomic INSERT..SELECT statement.
+/// Payloads are represented by a SHA-256 digest; raw instructions, credentials, provider
+/// responses and artifacts are never copied into the checkpoint table.
 /// </summary>
 public static class TaskCheckpointWriter
 {
@@ -19,24 +19,20 @@ public static class TaskCheckpointWriter
         string? payload,
         CancellationToken cancellationToken)
     {
-        var lastSequence = await db.TaskCheckpoints
-            .Where(x => x.TaskId == task.Id && x.TenantId == task.TenantId)
-            .Select(x => (int?)x.Sequence)
-            .MaxAsync(cancellationToken) ?? 0;
-
         var payloadHash = string.IsNullOrEmpty(payload)
             ? null
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+        var id = Guid.NewGuid();
+        var createdAt = DateTime.UtcNow;
 
-        db.TaskCheckpoints.Add(new AutomationTaskCheckpoint
-        {
-            TenantId = task.TenantId,
-            TaskId = task.Id,
-            Sequence = lastSequence + 1,
-            Stage = stage,
-            Status = status,
-            PayloadSha256 = payloadHash,
-            CreatedAt = DateTime.UtcNow
-        });
+        // A single SQLite write statement serializes sequence allocation across API/Worker writers.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "AutomationTaskCheckpoints"
+                ("Id", "TenantId", "TaskId", "Sequence", "Stage", "Status", "PayloadSha256", "CreatedAt")
+            SELECT {id}, {task.TenantId}, {task.Id}, COALESCE(MAX("Sequence"), 0) + 1,
+                   {stage}, {status}, {payloadHash}, {createdAt}
+            FROM "AutomationTaskCheckpoints"
+            WHERE "TaskId" = {task.Id} AND "TenantId" = {task.TenantId}
+            """, cancellationToken);
     }
 }
