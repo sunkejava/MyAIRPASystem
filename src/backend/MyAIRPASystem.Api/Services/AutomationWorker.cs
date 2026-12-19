@@ -48,7 +48,8 @@ public sealed class AutomationWorker(
 
             var task = await db.AutomationTasks.SingleAsync(x => x.Id == id, ct);
             await TaskCheckpointWriter.AppendAsync(db, task, "ExecutionStarted", "Running", null, ct);
-            await TaskCheckpointWriter.AppendAsync(db, task, "AdapterResult", task.Status, task.ResultJson, ct);
+            var checkpointStage = task.Status == "Queued" ? "ExecutionRetryScheduled" : task.Status == "Failed" ? "ExecutionFailed" : "AdapterResult";
+            await TaskCheckpointWriter.AppendAsync(db, task, checkpointStage, task.Status, task.ResultJson, ct);
             await db.SaveChangesAsync(ct);
             await PublishTaskUpdateAsync(task, ct);
             if (!task.SystemId.HasValue)
