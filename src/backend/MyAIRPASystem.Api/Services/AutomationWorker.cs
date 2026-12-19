@@ -35,12 +35,14 @@ public sealed class AutomationWorker(
         foreach (var id in ids)
         {
             now = DateTime.UtcNow;
+            var leaseId = Guid.NewGuid();
             var claimed = await db.AutomationTasks.Where(x => x.Id == id && x.Status == "Queued" &&
                     (x.NextAttemptAt == null || x.NextAttemptAt <= now))
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.Status, "Running")
                     .SetProperty(x => x.StartedAt, now)
                     .SetProperty(x => x.LeaseExpiresAt, now.AddMinutes(5))
+                    .SetProperty(x => x.LeaseId, (Guid?)leaseId)
                     .SetProperty(x => x.AttemptCount, x => x.AttemptCount + 1)
                     .SetProperty(x => x.NextAttemptAt, (DateTime?)null)
                     .SetProperty(x => x.LastError, (string?)null), ct);
@@ -56,6 +58,7 @@ public sealed class AutomationWorker(
                 task.LastError = "尚未选择企业自动化系统，请配置系统后重新入队。";
                 task.StartedAt = null;
                 task.LeaseExpiresAt = null;
+                task.LeaseId = null;
                 await TaskCheckpointWriter.AppendAsync(db, task, "WaitingForConfiguration", task.Status, null, ct);
                 await db.SaveChangesAsync(ct);
                 await PublishTaskUpdateAsync(task, ct);
@@ -70,6 +73,7 @@ public sealed class AutomationWorker(
                 task.LastError = system is null ? "自动化系统不存在或已停用。" : $"未注册适配器：{system.AdapterKey}";
                 task.CompletedAt = DateTime.UtcNow;
                 task.LeaseExpiresAt = null;
+                task.LeaseId = null;
                 await TaskCheckpointWriter.AppendAsync(db, task, "AdapterUnavailable", task.Status, null, ct);
                 await db.SaveChangesAsync(ct);
                 await PublishTaskUpdateAsync(task, ct);
@@ -81,7 +85,7 @@ public sealed class AutomationWorker(
                 AutomationExecutionResult result;
                 using var executionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 using var monitorCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                var cancellationMonitor = MonitorCancellationAsync(task.Id, task.TenantId, executionCts, monitorCts.Token);
+                var cancellationMonitor = MonitorCancellationAsync(task.Id, task.TenantId, leaseId, executionCts, monitorCts.Token);
                 try
                 {
                     result = await adapter.ExecuteAsync(
@@ -93,9 +97,11 @@ public sealed class AutomationWorker(
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && executionCts.IsCancellationRequested)
                 {
                     await db.Entry(task).ReloadAsync(ct);
+                    if (task.LeaseId != leaseId) continue;
                     task.Status = "Cancelled";
                     task.CompletedAt = DateTime.UtcNow;
                     task.LeaseExpiresAt = null;
+                    task.LeaseId = null;
                     task.LastError = "任务已按用户请求取消。";
                     await TaskCheckpointWriter.AppendAsync(db, task, "ExecutionCancelled", task.Status, null, ct);
                     await db.SaveChangesAsync(ct);
@@ -109,6 +115,7 @@ public sealed class AutomationWorker(
                     catch (OperationCanceledException) when (monitorCts.IsCancellationRequested) { }
                 }
                 await db.Entry(task).ReloadAsync(ct);
+                if (task.LeaseId != leaseId) continue;
                 if (task.CancelRequestedAt is not null)
                 {
                     task.Status = "Cancelled";
@@ -124,6 +131,7 @@ public sealed class AutomationWorker(
                 task.ResultJson = result.ResultJson;
                 task.LastError = result.Error;
                 task.LeaseExpiresAt = null;
+                task.LeaseId = null;
                 if (task.Status == "Succeeded" || task.Status == "Failed") task.CompletedAt = DateTime.UtcNow;
                 if (task.Status is "WaitingForHuman" or "AwaitingApproval") { task.StartedAt = null; task.AttemptCount = Math.Max(0, task.AttemptCount - 1); }
                 if (task.Status == "AwaitingApproval" && !await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Pending", ct))
@@ -142,7 +150,10 @@ public sealed class AutomationWorker(
             catch (Exception ex)
             {
                 logger.LogError(ex, "Task {TaskId} failed. TraceId={TraceId}", task.Id, task.TraceId);
+                await db.Entry(task).ReloadAsync(ct);
+                if (task.LeaseId != leaseId) continue;
                 task.LeaseExpiresAt = null;
+                task.LeaseId = null;
                 if (task.AttemptCount < task.MaxAttempts)
                 {
                     task.Status = "Queued";
@@ -164,7 +175,7 @@ public sealed class AutomationWorker(
         }
     }
 
-    private async Task MonitorCancellationAsync(Guid taskId, Guid tenantId, CancellationTokenSource executionCts, CancellationToken monitorToken)
+    private async Task MonitorCancellationAsync(Guid taskId, Guid tenantId, Guid leaseId, CancellationTokenSource executionCts, CancellationToken monitorToken)
     {
         var lastHeartbeat = DateTime.UtcNow;
         while (!monitorToken.IsCancellationRequested)
@@ -173,9 +184,16 @@ public sealed class AutomationWorker(
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var requested = await db.AutomationTasks.AsNoTracking()
-                    .AnyAsync(x => x.Id == taskId && x.TenantId == tenantId && x.CancelRequestedAt != null, monitorToken);
-                if (requested)
+                var current = await db.AutomationTasks.AsNoTracking()
+                    .Where(x => x.Id == taskId && x.TenantId == tenantId)
+                    .Select(x => new { x.Status, x.LeaseId, x.CancelRequestedAt })
+                    .SingleOrDefaultAsync(monitorToken);
+                if (current is null || current.Status != "Running" || current.LeaseId != leaseId)
+                {
+                    executionCts.Cancel();
+                    return;
+                }
+                if (current.CancelRequestedAt is not null)
                 {
                     executionCts.Cancel();
                     return;
@@ -185,7 +203,7 @@ public sealed class AutomationWorker(
                 {
                     var now = DateTime.UtcNow;
                     var renewed = await db.AutomationTasks
-                        .Where(x => x.Id == taskId && x.TenantId == tenantId && x.Status == "Running")
+                        .Where(x => x.Id == taskId && x.TenantId == tenantId && x.Status == "Running" && x.LeaseId == leaseId)
                         .ExecuteUpdateAsync(update => update.SetProperty(x => x.LeaseExpiresAt, now.AddMinutes(5)), monitorToken);
                     if (renewed == 0)
                     {
@@ -220,14 +238,16 @@ public sealed class AutomationWorker(
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, "Queued")
                 .SetProperty(x => x.StartedAt, (DateTime?)null)
-                .SetProperty(x => x.LeaseExpiresAt, (DateTime?)null)
+                 .SetProperty(x => x.LeaseExpiresAt, (DateTime?)null)
+                .SetProperty(x => x.LeaseId, (Guid?)null)
                 .SetProperty(x => x.NextAttemptAt, now.AddSeconds(5))
                 .SetProperty(x => x.LastError, "Worker 租约超时，任务已恢复到队列。"), ct);
         await db.AutomationTasks.Where(x => x.Status == "Running" && x.LeaseExpiresAt != null && x.LeaseExpiresAt <= now && x.AttemptCount >= x.MaxAttempts)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, "Failed")
                 .SetProperty(x => x.CompletedAt, now)
-                .SetProperty(x => x.LeaseExpiresAt, (DateTime?)null)
+                 .SetProperty(x => x.LeaseExpiresAt, (DateTime?)null)
+                .SetProperty(x => x.LeaseId, (Guid?)null)
                 .SetProperty(x => x.LastError, "Worker 租约多次超时，任务已终止。"), ct);
     }
 }
