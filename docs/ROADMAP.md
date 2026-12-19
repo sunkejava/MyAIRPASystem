@@ -35,7 +35,8 @@
 - [ ] Signed adapter manifest, versioning and isolation
 - [x] Browser session Observe/Act/Verify executor contract
 - [x] Playwright browser executor, tenant/task-isolated sessions, host allowlist and approval-aware submit gating
-- [ ] Windows UIA worker and desktop interaction fallback
+- [x] Conditional Windows UIA3/FlaUI executor with process allowlist and approval-aware desktop adapter
+- [ ] Screenshot evidence, accessibility-tree snapshots and Windows interactive-worker deployment hardening
 - [x] Plan-only AI endpoint and approval-aware Playwright action loop
 - [ ] Full Observe / Plan / Act / Verify orchestration with durable checkpoints
 - [x] Playwright screenshot evidence and TraceId correlation
