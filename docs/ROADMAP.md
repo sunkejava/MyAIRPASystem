@@ -13,7 +13,7 @@
 - [x] Tenant-scoped Company/System/Task query and command endpoints
 - [x] Owner/Admin/Operator/Viewer role gates and tenant user provisioning
 - [x] Initial login/register UI and authenticated API client
-- [x] Audit event entity and login/user-provisioning audit records
+- [x] Audit event entity, sensitive mutation audit records and SQLite append-only enforcement
 - [x] Manual authentication challenge lifecycle (expiry, resolve, cancel) with audit records
 - [x] Explicit task approval request/decision lifecycle (approval is opt-in per task; policy-driven automatic gating remains open)
 - [x] Vault credential references store metadata/URI references only, never secret values
@@ -22,7 +22,8 @@
 - [ ] Extend equivalent append-only enforcement to production database providers
 - [ ] Formal EF Core migrations and upgrade tests (current SQLite compatibility DDL is an interim bridge)
 - [x] Integration tests for tenant isolation, cross-tenant system creation, role enforcement, registration and login
-- [ ] Production secret management, refresh/revocation and rate limiting
+- [x] Login/register IP rate limiting
+- [ ] Production secret management, refresh-token rotation and token revocation
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 
 ## P2 — Automation runtime (planned)
@@ -35,8 +36,10 @@
 - [x] Browser session Observe/Act/Verify executor contract
 - [x] Playwright browser executor, tenant/task-isolated sessions, host allowlist and approval-aware submit gating
 - [ ] Windows UIA worker and desktop interaction fallback
-- [ ] Observe / Plan / Act / Verify orchestration
-- [ ] Screenshots, downloads, trace and replay
+- [x] Plan-only AI endpoint and approval-aware Playwright action loop
+- [ ] Full Observe / Plan / Act / Verify orchestration with durable checkpoints
+- [x] Playwright screenshot evidence and TraceId correlation
+- [ ] Download management, full action replay and artifact retention
 
 ## P3 — Authentication orchestration (planned)
 - [x] Persisted auth challenge lifecycle with expiry, manual resolve and cancellation
@@ -48,8 +51,9 @@
 ## P4 — Voice and agent (planned)
 - [x] Speech-to-text provider contract and OpenAI-compatible audio transcription adapter (final result; provider-specific streaming partials remain open)
 - [x] Text-to-speech provider contract and OpenAI-compatible audio synthesis adapter
-- [ ] Intent extraction and structured task plan
-- [ ] Approval gates and SignalR progress
+- [x] Tenant-scoped LLM structured plan generation endpoint
+- [ ] Intent extraction, plan persistence and plan-to-task UX hardening
+- [x] Task-level approval gates and tenant-scoped SignalR progress push
 - [x] Agent model provider contract
 - [x] OpenAI-compatible HTTP provider and tenant-scoped plan-only API (no tool execution)
 - [ ] Multi-provider routing, local model health checks and provider failover
@@ -74,6 +78,7 @@
 - [ ] PostgreSQL/MySQL providers and formal migration strategy
 - [ ] Observability, metrics and distributed tracing
 - [ ] Tenant isolation/security regression suite (beyond adapter unit coverage)
-- [ ] Deployment, backup, restore, upgrade and operations docs
-- [x] CI build gate and backend unit-test stage
-- [ ] Production TLS/reverse-proxy hardening, backup/restore drills and release automation
+- [x] Docker Compose deployment, environment template, health probes and initial operations guide
+- [ ] Automated backup/restore, zero-downtime upgrade and production runbooks
+- [x] CI build, 15 backend unit/integration tests, NuGet/npm audits and Docker image builds
+- [ ] Production TLS certificate automation, backup/restore drills and release automation
