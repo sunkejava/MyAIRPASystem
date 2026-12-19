@@ -61,6 +61,7 @@
 
 ## P5 — Enterprise integrations (planned)
 - [ ] Tenant-configurable enterprise system adapters (A/B/C)
+- [x] Tenant-scoped adapter configuration API, secret-field rejection and Vault credential-reference ownership checks; configuration is passed to adapter execution context
 - [ ] Provider credentials and per-company adapter configuration
 - [ ] Safe login, query, form submission and report download workflows
 
