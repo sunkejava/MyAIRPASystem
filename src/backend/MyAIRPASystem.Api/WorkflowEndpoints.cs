@@ -62,6 +62,7 @@ public static class WorkflowEndpoints
             var tenantId = principal.GetTenantId();
             var challenge = await db.AuthChallenges.SingleOrDefaultAsync(x => x.Id == challengeId && x.TenantId == tenantId, ct);
             if (challenge is null) return Results.NotFound();
+            if (!request.UserConfirmed) return Results.BadRequest(new { message = "必须明确确认已完成外部认证" });
             if (challenge.Status != "WaitingForUser") return Results.Conflict(new { message = "认证挑战已处理或已过期" });
             if (challenge.ExpiresAt <= DateTime.UtcNow) { challenge.Status = "Expired"; await db.SaveChangesAsync(ct); return Results.Conflict(new { message = "认证挑战已过期" }); }
             // This endpoint records a human-confirmed external login. It deliberately accepts no OTP, PIN, password or private-key material.
@@ -133,7 +134,7 @@ public static class WorkflowEndpoints
             else { task.Status = "Failed"; task.LastError = "审批未通过"; task.CompletedAt = DateTime.UtcNow; }
             db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = $"task_approval.{request.Decision.ToLowerInvariant()}", ResourceType = "TaskApproval", ResourceId = approval.Id.ToString() });
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { approval.Id, approval.Status, approval.DecidedAt, task.Status });
+            return Results.Ok(new { approval.Id, approval.Status, approval.DecidedAt, TaskStatus = task.Status });
         }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
 
         api.MapGet("/credential-references", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
