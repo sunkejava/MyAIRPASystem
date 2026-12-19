@@ -51,11 +51,12 @@ public sealed class EnvironmentSecretVaultProvider : ISecretVaultProvider
     public Task<SecretValue> ResolveAsync(string secretReference, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!Uri.TryCreate(secretReference, UriKind.Absolute, out var uri) ||
-            !uri.Scheme.Equals("env", StringComparison.OrdinalIgnoreCase))
+        const string prefix = "env://";
+        if (!secretReference.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Environment secret reference must use env://VARIABLE_NAME.");
-
-        var name = uri.Host;
+        var name = secretReference[prefix.Length..];
+        if (name.Contains('/') || name.Contains('\\') || name.Contains('?') || name.Contains('#'))
+            throw new InvalidOperationException("Environment secret reference contains an invalid variable name.");
         if (string.IsNullOrWhiteSpace(name) || !IsEnvironmentName(name))
             throw new InvalidOperationException("Environment secret reference contains an invalid variable name.");
         var value = Environment.GetEnvironmentVariable(name);
@@ -96,6 +97,9 @@ public sealed class MountedFileSecretVaultProvider(IConfiguration configuration)
         if (!resolved.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new InvalidOperationException("Mounted secret file resolves outside the configured secrets root.");
 
+        var fileInfo = new FileInfo(resolved);
+        if (fileInfo.Length <= 0 || fileInfo.Length > 1024 * 1024)
+            throw new InvalidOperationException("Mounted secret file must contain between 1 byte and 1 MiB.");
         var bytes = await File.ReadAllBytesAsync(resolved, cancellationToken);
         try
         {
