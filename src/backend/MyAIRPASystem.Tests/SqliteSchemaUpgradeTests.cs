@@ -88,14 +88,14 @@ public sealed class SqliteSchemaUpgradeTests
         var sink = new DatabaseExecutionCheckpointSink(db);
         await sink.AppendAsync(tenant.Id, task.Id, "BrowserActionCompleted", "Succeeded", sensitivePayload, CancellationToken.None);
 
-        var checkpoint = await db.AutomationTaskCheckpoints.SingleAsync();
+        var checkpoint = await db.TaskCheckpoints.SingleAsync();
         var expectedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(sensitivePayload)));
         Assert.Equal(expectedHash, checkpoint.PayloadSha256);
         Assert.NotEqual(sensitivePayload, checkpoint.PayloadSha256);
 
         await sink.AppendAsync(Guid.NewGuid(), task.Id, "CrossTenantAttempt", "Succeeded", sensitivePayload, CancellationToken.None);
-        Assert.Single(await db.AutomationTaskCheckpoints.ToListAsync());
+        Assert.Single(await db.TaskCheckpoints.ToListAsync());
     }
 
     private static async Task<string> ScalarAsync(SqliteConnection connection, string sql)
