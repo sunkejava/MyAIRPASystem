@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using MyAIRPASystem.Api.Data;
 using Microsoft.Extensions.Configuration;
 using MyAIRPASystem.Api;
 using Xunit;
@@ -450,6 +452,69 @@ public sealed class TenantSecurityIntegrationTests
         Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
     }
 
+    [Fact]
+    public async Task ArtifactListingAndDownloadAreTenantAndTaskScoped()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerA = await RegisterAsync(client, "Artifact Tenant A", "artifact-a@example.test");
+        var ownerB = await RegisterAsync(client, "Artifact Tenant B", "artifact-b@example.test");
+        var companyA = await CreateCompanyAsync(client, ownerA, "Artifact Company A");
+
+        using var createTask = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tasks")
+        {
+            Content = JsonContent.Create(new { companyId = companyA, instruction = "capture evidence" })
+        };
+        createTask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var created = await client.SendAsync(createTask);
+        Assert.Equal(HttpStatusCode.Accepted, created.StatusCode);
+        using var taskJson = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var taskId = taskJson.RootElement.GetProperty("id").GetGuid();
+        var tenantId = taskJson.RootElement.GetProperty("tenantId").GetGuid();
+
+        var key = $"{tenantId:N}/{taskId:N}/proof.png";
+        var bytes = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3 };
+        var directory = Path.Combine(factory.ArtifactRoot, tenantId.ToString("N"), taskId.ToString("N"));
+        Directory.CreateDirectory(directory);
+        await File.WriteAllBytesAsync(Path.Combine(directory, "proof.png"), bytes);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.AutomationArtifacts.Add(new AutomationArtifact
+            {
+                TenantId = tenantId,
+                TaskId = taskId,
+                FileName = "proof.png",
+                ContentType = "image/png",
+                StorageKey = key,
+                SizeBytes = bytes.Length,
+                Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var ownList = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/tasks/{taskId}/artifacts");
+        ownList.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var list = await client.SendAsync(ownList);
+        list.EnsureSuccessStatusCode();
+        using var listJson = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+        Assert.Single(listJson.RootElement.EnumerateArray());
+
+        using var foreignList = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/tasks/{taskId}/artifacts");
+        foreignList.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerB);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreignList)).StatusCode);
+
+        using var ownDownload = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/tasks/{taskId}/artifacts/{listJson.RootElement[0].GetProperty("id").GetGuid()}");
+        ownDownload.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var download = await client.SendAsync(ownDownload);
+        download.EnsureSuccessStatusCode();
+        Assert.Equal(bytes, await download.Content.ReadAsByteArrayAsync());
+
+        using var foreignDownload = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/tasks/{taskId}/artifacts/{listJson.RootElement[0].GetProperty("id").GetGuid()}");
+        foreignDownload.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerB);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreignDownload)).StatusCode);
+    }
+
     private static async Task<string> RegisterAsync(HttpClient client, string tenantName, string email)
     {
         var response = await client.PostAsJsonAsync("/api/v1/auth/register", new
@@ -467,10 +532,12 @@ public sealed class TenantSecurityIntegrationTests
     private sealed class ApiFactory : WebApplicationFactory<Program>
     {
         private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"myairpa-test-{Guid.NewGuid():N}.db");
+        public string ArtifactRoot { get; } = Path.Combine(Path.GetTempPath(), $"myairpa-artifacts-{Guid.NewGuid():N}");
 
         public ApiFactory()
         {
             Environment.SetEnvironmentVariable("ConnectionStrings__Default", $"Data Source={_databasePath}");
+            Environment.SetEnvironmentVariable("Browser__ArtifactsPath", ArtifactRoot);
             Environment.SetEnvironmentVariable("Jwt__SigningKey", "integration-test-signing-key-with-at-least-32-bytes");
             Environment.SetEnvironmentVariable("Jwt__Issuer", "MyAIRPASystem");
             Environment.SetEnvironmentVariable("Jwt__Audience", "MyAIRPASystem.Client");
