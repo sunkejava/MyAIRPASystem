@@ -73,3 +73,15 @@ public sealed class RevokedAccessToken
     public DateTime RevokedAt { get; set; } = DateTime.UtcNow;
     public string? RevokedByIp { get; set; }
 }
+
+public sealed class AutomationTaskCheckpoint
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid TaskId { get; set; }
+    public int Sequence { get; set; }
+    public string Stage { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string? PayloadSha256 { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
