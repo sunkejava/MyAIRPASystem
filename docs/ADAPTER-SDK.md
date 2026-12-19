@@ -31,3 +31,15 @@ The worker passes the validated ConfigurationJson to the adapter through Automat
 ## Versioning and isolation
 
 The current in-process registry is a development SDK surface, not a signed third-party plugin loader. Do not load arbitrary assemblies or scripts from tenant-provided paths. Production external adapters require signed manifests, explicit operator installation, version compatibility checks, process isolation and per-adapter network/host policy.
+
+
+## Credential resolution at execution time
+
+Adapters receive an optional scoped ICredentialResolver in AutomationExecutionContext. Resolve a credential only by its CredentialReference ID and the trusted TenantId/CompanyId/SystemId already present in the execution context; never accept a raw secret from task instructions or ConfigurationJson. Use the returned SecretValue in a using scope and do not log, serialize, persist or return its Value. SecretValue.ToString() is redacted and Dispose clears its backing character buffer.
+
+Built-in development/deployment providers:
+
+- VaultProvider=environment with SecretReference=env://VARIABLE_NAME reads a process environment secret. Use only where the deployment platform injects secrets securely.
+- VaultProvider=mounted-file with SecretReference=file:///relative/path reads a file beneath Secrets:MountedFilesRoot (default /run/secrets), rejects traversal/symlinks outside that root and limits files to 1 MiB.
+
+The resolver re-checks that the credential reference is enabled and belongs to the exact tenant/company and either the requested system or all systems in that company. Cloud Vault schemes (Azure Key Vault, AWS Secrets Manager, GCP Secret Manager, HashiCorp Vault and 1Password) may be stored as references, but a provider must be installed and registered before they can be resolved. The current build does not claim cloud Vault connectivity.
