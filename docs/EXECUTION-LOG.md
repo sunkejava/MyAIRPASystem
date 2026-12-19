@@ -8,7 +8,7 @@ Branch: main
 
 - Latest verified commit: 739787ee07d050891b0369b973b685d560347084
 - Last known green baseline before this work: commit 2724a1a55685e13113eb6c52878b1f5d81c74a7f, CI run #247 (30 backend tests, Linux/Windows builds, frontend build, Docker/Compose checks and SQLite backup tests).
-- CI for subsequent changes: runs #253, #263 and #272/#276 failed before reaching current main because their checked-out commits contained a malformed SQLite schema-upgrade table list and/or unescaped raw-SQL JSON braces. The source fixes are now committed as c70ce0de628337e491cfb09f43f306ddce6af1ec, 3921358d3c0a3ca075fcf1e1de39c28206cb2fca and 06f31e2b7594d2c6315f3d4503424090d142a624. A green CI run for the corrected current main has not yet been observed. Do not treat current changes as CI-verified until a run checks out a commit at or after 739787ee07d050891b0369b973b685d560347084.
+- CI for subsequent changes: runs #253, #263 and #272/#276 failed before reaching current main because their checked-out commits contained a malformed SQLite schema-upgrade table list and/or unescaped raw-SQL JSON braces. The source fixes are now committed as c70ce0de628337e491cfb09f43f306ddce6af1ec, 3921358d3c0a3ca075fcf1e1de39c28206cb2fca and 06f31e2b7594d2c6315f3d4503424090d142a624. A green CI run for the corrected current main has not yet been observed. Validation branch ci/verify-p1-p2-current is being used to run the full workflow against this checkpoint before merging any further code. Do not treat current changes as CI-verified until a run checks out a commit at or after 739787ee07d050891b0369b973b685d560347084.
 
 ## Implemented in this work (verification pending)
 
