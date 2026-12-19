@@ -6,9 +6,9 @@ Branch: main
 
 ## Latest repository state
 
-- Latest verified commit: 8faccac549c74ed3c92ae11b5eb4f622706f2e5a
+- Latest code checkpoint: task-checkpoint implementation (commit 240c55f099d4998ccb6d524b0dd1ccf62a7c050d; subsequent schema mapping and worker writer fixes are on main)
 - Last known green baseline before this work: commit 2724a1a55685e13113eb6c52878b1f5d81c74a7f, CI run #247 (30 backend tests, Linux/Windows builds, frontend build, Docker/Compose checks and SQLite backup tests).
-- CI for subsequent changes: runs #253, #263 and #272/#276 failed before reaching current main because their checked-out commits contained a malformed SQLite schema-upgrade table list and/or unescaped raw-SQL JSON braces. The source fixes are now committed as c70ce0de628337e491cfb09f43f306ddce6af1ec, 3921358d3c0a3ca075fcf1e1de39c28206cb2fca and 06f31e2b7594d2c6315f3d4503424090d142a624. A green CI run for the corrected current main has not yet been observed. The latest main now also includes immediate Access JWT revocation by jti (96a92cf84d960f04b4eeab1f54c8c64a6360066a, 37a24f4384c2f8af99f72a29a36dd9809aabc35c, ad4e64505986b5932e7a484d2e2fdc25b0c75038). Do not treat current changes as CI-verified until a run checks out a commit at or after 739787ee07d050891b0369b973b685d560347084.
+- CI for subsequent changes: runs #253, #263 and #272/#276 failed before reaching current main because their checked-out commits contained a malformed SQLite schema-upgrade table list and/or unescaped raw-SQL JSON braces. The source fixes are now committed as c70ce0de628337e491cfb09f43f306ddce6af1ec, 3921358d3c0a3ca075fcf1e1de39c28206cb2fca and 06f31e2b7594d2c6315f3d4503424090d142a624. CI run #319 was queued for the preceding auth/cancellation checkpoint. A new full CI run is required for the current durable-checkpoint changes; do not claim green until all jobs complete. The latest main now also includes immediate Access JWT revocation by jti (96a92cf84d960f04b4eeab1f54c8c64a6360066a, 37a24f4384c2f8af99f72a29a36dd9809aabc35c, ad4e64505986b5932e7a484d2e2fdc25b0c75038). Do not treat current changes as CI-verified until a run checks out a commit at or after 739787ee07d050891b0369b973b685d560347084.
 
 ## Implemented in this work (verification pending)
 
