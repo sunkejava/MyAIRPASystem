@@ -41,7 +41,7 @@ jobs:
       - name: Verify SQLite backup shell scripts
         run: bash -n scripts/backup-sqlite.sh scripts/restore-sqlite.sh
       - name: Verify SQLite CLI in backend image
-        run: docker run --rm myairpa-backend:ci sqlite3 --version
+        run: docker run --rm --entrypoint sqlite3 myairpa-backend:ci --version
       - name: Build frontend image
         run: docker build -f src/frontend/Dockerfile -t myairpa-frontend:ci .
       - name: Validate nginx configuration in built image
