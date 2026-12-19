@@ -24,7 +24,7 @@
 - [ ] Formal EF Core migration history and PostgreSQL/MySQL provider migrations
 - [x] Integration tests for tenant isolation, cross-tenant system creation, role enforcement, registration and login
 - [x] Login/register IP rate limiting
-- [x] Hashed opaque refresh tokens, single-use rotation, replay-family revocation and authenticated logout (short-lived access JWTs expire naturally)
+- [x] Hashed opaque refresh tokens, single-use rotation, replay-family revocation and logout by possession of the refresh token (short-lived access JWTs expire naturally)
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 
 ## P2 — Automation runtime (planned)
