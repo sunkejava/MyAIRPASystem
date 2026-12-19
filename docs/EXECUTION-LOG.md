@@ -20,7 +20,7 @@ Branch: main
 - Access JWT jti revocation table and JwtBearer OnTokenValidated rejection; logout revokes the current access token when its bearer token is still valid.
 - Refresh endpoint and logout-by-refresh-token endpoint (logout works after the access JWT expires).
 - Frontend sessionStorage persistence, automatic refresh/retry on HTTP 401 and refresh-token revocation on logout.
-- Remaining: managed cloud secret-provider integration, secure HttpOnly refresh-token cookie/CSRF deployment profile, formal key-rotation runbook, security review and broader auth tests.
+- Remaining: Azure Key Vault/AWS/GCP/1Password providers, secure HttpOnly refresh-token cookie/CSRF deployment profile, formal key-rotation runbook, security review and broader auth tests.
 
 ### P2 — Runtime reliability
 - Per-claim LeaseId fencing, 30-second lease heartbeat, metadata-only lifecycle checkpoints and atomic sequence allocation.
