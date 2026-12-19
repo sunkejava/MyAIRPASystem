@@ -30,6 +30,7 @@
 
 ## P2 — Automation runtime (planned)
 - [x] SQLite-backed queue polling and atomic queued-task claiming via BackgroundService
+- [x] Per-claim LeaseId fencing, five-minute lease and 30-second heartbeat to prevent stale workers from renewing or completing another worker's task
 - [x] Task lifecycle state fields, WaitingForConfiguration and lease metadata
 - [x] Metadata-only durable execution checkpoints with sequence, stage, status, payload SHA-256 digest and tenant-scoped history API
 - [x] Exponential retry, manual retry, queued-task cancellation, running-task cooperative cancellation polling and expired worker-lease recovery
