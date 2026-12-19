@@ -8,7 +8,7 @@
 - [x] Initial API endpoints and architecture notes
 
 ## P1 — Secure multi-tenancy (in progress)
-- [x] JWT bearer authentication, first-owner bootstrap and password hashing
+- [x] JWT bearer authentication, tenant self-service onboarding and password hashing
 - [x] Tenant identity derived from validated JWT claims
 - [x] Tenant-scoped Company/System/Task query and command endpoints
 - [x] Owner/Admin/Operator/Viewer role gates and tenant user provisioning
@@ -18,7 +18,7 @@
 - [ ] Formal EF Core migrations and upgrade tests (current SQLite compatibility DDL is an interim bridge)
 - [ ] Integration tests for cross-tenant access, role enforcement, login and registration
 - [ ] Production secret management, refresh/revocation and rate limiting
-- [ ] Multi-tenant platform onboarding/provisioning beyond the first tenant
+- [x] Multi-tenant self-service onboarding with per-IP registration throttling
 
 ## P2 — Automation runtime (planned)
 - [ ] Durable queue, worker claiming, retry and cancellation
