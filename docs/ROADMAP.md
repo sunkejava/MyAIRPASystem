@@ -67,7 +67,8 @@
 - [ ] Full task detail and live human handoff screens
 - [ ] Audit, user/role and authentication challenge management UI
 - [x] Browser microphone capture, transcription-to-task input and TTS playback controls
-- [ ] Realtime task progress and streaming partial transcription UI
+- [x] Tenant-scoped SignalR task status push and frontend reconnect handling
+- [ ] Streaming partial transcription UI
 
 ## P7 — Enterprise readiness (planned)
 - [ ] PostgreSQL/MySQL providers and formal migration strategy
