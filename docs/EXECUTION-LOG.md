@@ -59,3 +59,5 @@ Branch: main
 - Do not bypass CAPTCHA, MFA, UKey PIN prompts or human verification.
 - Never submit real social-insurance, medical-insurance, housing-fund or other external filings without explicit task-level human approval.
 - Use dry-run by default for external systems.
+
+- Validation handoff: PR #5 runs the full CI matrix after removing the duplicate checkpoint route and adding scoped environment/mounted-file credential resolution.
