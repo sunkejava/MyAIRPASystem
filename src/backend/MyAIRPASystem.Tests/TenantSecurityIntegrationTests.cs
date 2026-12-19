@@ -339,13 +339,13 @@ public sealed class TenantSecurityIntegrationTests
 
         var independentSessionStillValid = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = independentSessionRefresh });
         Assert.Equal(HttpStatusCode.OK, independentSessionStillValid.StatusCode);
+        using var independentJson = JsonDocument.Parse(await independentSessionStillValid.Content.ReadAsStringAsync());
+        var independentRotatedRefresh = independentJson.RootElement.GetProperty("refreshToken").GetString()!;
 
-        using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout")
-        {
-            Content = JsonContent.Create(new { refreshToken = secondRefresh })
-        };
-        logout.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(logout)).StatusCode);
+        var logout = await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = independentRotatedRefresh });
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        var afterLogout = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = independentRotatedRefresh });
+        Assert.Equal(HttpStatusCode.Unauthorized, afterLogout.StatusCode);
     }
 
     private static async Task<Guid> CreateCompanyAsync(HttpClient client, string token, string name)
