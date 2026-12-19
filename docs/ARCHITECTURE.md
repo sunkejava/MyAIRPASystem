@@ -59,3 +59,9 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 - TaskHub 仅从已验证 JWT 的 tenant_id 声明加入租户组，不接受客户端指定 group。
 - Worker 状态变化推送 taskUpdated 事件；前端自动重连并刷新任务列表。
 - SignalR 浏览器 WebSocket 使用 access_token 查询参数，JWT 只在 /hubs/tasks 路径读取；Nginx access log 使用 $uri 而非 $request，避免记录 query token，ASP.NET Hosting Diagnostics 请求日志降为 Warning。
+
+## Windows UKey / CA 边界
+- WindowsSmartCardCertificateProvider 只枚举 CurrentUser 证书摘要，并通过系统 RSA 私钥句柄签名，不读取或导出私钥。
+- 签名必须关联已审批任务和当前租户的 WaitingForUser UKey/CA 挑战；challenge bytes 不写日志或审计字段。
+- CSP/KSP 可触发厂商原生 PIN 提示框；PIN 不通过 HTTP API 传输，也不进入模型上下文。
+- 当前仅支持 RSA/SHA-256/PKCS#1 v1.5；国密和厂商专用协议仍未实现。
