@@ -84,6 +84,29 @@ await using (var scope = app.Services.CreateAsyncScope())
           "CreatedAt" TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS "IX_AuditEvents_TenantId_CreatedAt" ON "AuditEvents" ("TenantId", "CreatedAt");
+
+        CREATE TABLE IF NOT EXISTS "AuthChallenges" (
+          "Id" TEXT NOT NULL CONSTRAINT "PK_AuthChallenges" PRIMARY KEY,
+          "TenantId" TEXT NOT NULL, "CompanyId" TEXT NOT NULL, "SystemId" TEXT NOT NULL, "TaskId" TEXT NULL,
+          "Type" TEXT NOT NULL, "Status" TEXT NOT NULL, "DisplayMessage" TEXT NOT NULL, "ProviderKey" TEXT NOT NULL,
+          "ProviderChallengeId" TEXT NULL, "ExpiresAt" TEXT NOT NULL, "CreatedAt" TEXT NOT NULL,
+          "ResolvedAt" TEXT NULL, "ResolvedByUserId" TEXT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_AuthChallenges_TenantId_Status_ExpiresAt" ON "AuthChallenges" ("TenantId", "Status", "ExpiresAt");
+        CREATE TABLE IF NOT EXISTS "TaskApprovals" (
+          "Id" TEXT NOT NULL CONSTRAINT "PK_TaskApprovals" PRIMARY KEY,
+          "TenantId" TEXT NOT NULL, "TaskId" TEXT NOT NULL, "RequestedByUserId" TEXT NOT NULL,
+          "DecidedByUserId" TEXT NULL, "Status" TEXT NOT NULL, "Reason" TEXT NOT NULL, "DecisionNote" TEXT NULL,
+          "CreatedAt" TEXT NOT NULL, "DecidedAt" TEXT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_TaskApprovals_TenantId_TaskId_Status" ON "TaskApprovals" ("TenantId", "TaskId", "Status");
+        CREATE TABLE IF NOT EXISTS "CredentialReferences" (
+          "Id" TEXT NOT NULL CONSTRAINT "PK_CredentialReferences" PRIMARY KEY,
+          "TenantId" TEXT NOT NULL, "CompanyId" TEXT NOT NULL, "SystemId" TEXT NULL,
+          "Name" TEXT NOT NULL, "CredentialType" TEXT NOT NULL, "VaultProvider" TEXT NOT NULL,
+          "SecretReference" TEXT NOT NULL, "Enabled" INTEGER NOT NULL, "CreatedAt" TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_CredentialReferences_TenantId_CompanyId_Name" ON "CredentialReferences" ("TenantId", "CompanyId", "Name");
         """, cancellationToken: CancellationToken.None);
 }
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "MyAIRPASystem.Api" }));
@@ -192,6 +215,7 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
     var task = await dispatcher.DispatchAsync(new CreateTaskRequest(tenantId, request.CompanyId, request.SystemId, request.Instruction, request.InputMode), ct);
     return Results.Accepted($"/api/v1/tasks/{task.Id}", task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+app.MapWorkflowEndpoints();
 app.Run();
 
 public sealed record ConfigureTaskRequest(Guid SystemId);
