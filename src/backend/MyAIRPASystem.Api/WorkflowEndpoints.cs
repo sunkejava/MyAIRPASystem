@@ -149,10 +149,11 @@ public static class WorkflowEndpoints
             if (task is null) return Results.NotFound();
             if (task.Status != "Failed") return Results.Conflict(new { message = "只有失败任务可以手动重试" });
             var priorApprovals = await db.TaskApprovals.Where(x => x.TaskId == taskId && x.TenantId == tenantId).ToListAsync(ct);
+            var needsApproval = task.RequiresApproval || priorApprovals.Any(x => x.Status is "Pending" or "Approved");
             foreach (var prior in priorApprovals)
                 if (prior.Status is "Pending" or "Approved") { prior.Status = "Superseded"; prior.DecidedAt = DateTime.UtcNow; }
-            task.Status = task.RequiresApproval ? "AwaitingApproval" : task.SystemId.HasValue ? "Queued" : "WaitingForConfiguration";
-            if (task.RequiresApproval)
+            task.Status = needsApproval ? "AwaitingApproval" : task.SystemId.HasValue ? "Queued" : "WaitingForConfiguration";
+            if (needsApproval)
                 db.TaskApprovals.Add(new TaskApproval { TenantId = tenantId, TaskId = taskId, RequestedByUserId = principal.GetUserId(), Reason = "失败任务重新执行需要再次审批。" });
             task.AttemptCount = 0;
             task.NextAttemptAt = null;
