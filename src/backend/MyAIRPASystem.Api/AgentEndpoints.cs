@@ -32,6 +32,7 @@ public static class AgentEndpoints
                 不要索取或输出密码、OTP、PIN、私钥、证书内容或访问令牌。
                 请只返回 JSON 对象，字段为：
                 goal: string,
+                processName: string|null (仅 Windows UIA 计划需要，必须是已配置白名单中的进程名),
                 actions: array of { action: "observe"|"navigate"|"fill"|"click"|"submit"|"screenshot", target: string, value: string|null, risk: "low"|"medium"|"high" },
                 expectedOutcome: string,
                 requiresHumanApproval: boolean,
