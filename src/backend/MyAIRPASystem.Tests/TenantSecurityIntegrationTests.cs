@@ -478,6 +478,7 @@ public sealed class TenantSecurityIntegrationTests
         secondLogin.EnsureSuccessStatusCode();
         using var second = JsonDocument.Parse(await secondLogin.Content.ReadAsStringAsync());
         var secondRefresh = second.RootElement.GetProperty("refreshToken").GetString()!;
+        var secondAccessToken = second.RootElement.GetProperty("accessToken").GetString()!;
 
         using var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/sessions");
         list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -494,6 +495,13 @@ public sealed class TenantSecurityIntegrationTests
         Assert.Equal(HttpStatusCode.Unauthorized, revokedRefresh.StatusCode);
         var otherSessionStillWorks = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = secondRefresh });
         Assert.Equal(HttpStatusCode.OK, otherSessionStillWorks.StatusCode);
+
+        using var revokedAccess = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        revokedAccess.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(revokedAccess)).StatusCode);
+        using var independentAccess = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        independentAccess.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secondAccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(independentAccess)).StatusCode);
 
         using var foreignRegistration = JsonDocument.Parse(await (await client.PostAsJsonAsync("/api/v1/auth/register", new
         {
