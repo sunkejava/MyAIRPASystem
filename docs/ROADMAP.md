@@ -26,7 +26,8 @@
 - [x] Login/register IP rate limiting
 - [x] Hashed opaque refresh tokens, single-use rotation, per-session-family replay revocation, logout and immediate Access JWT revocation by jti
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
-- [ ] Production signing-key provider/rotation, secret manager integration and secure refresh-token cookie/CSRF deployment profile
+- [x] Mounted-secret JWT signing key source, minimum-strength validation and overlapping key-id rotation/verification
+- [ ] Managed cloud secret-provider integration, secure HttpOnly refresh-token cookie/CSRF deployment profile and formal rotation runbook
 
 ## P2 — Automation runtime (planned)
 - [x] SQLite-backed queue polling and atomic queued-task claiming via BackgroundService
