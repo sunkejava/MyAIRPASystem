@@ -148,3 +148,102 @@ public sealed class CredentialResolver(AppDbContext db, ISecretVaultProviderRegi
         return await provider.ResolveAsync(reference.SecretReference, cancellationToken);
     }
 }
+
+/// <summary>
+/// HashiCorp Vault KV v2 provider. The Vault token is read from an environment variable
+/// or a mounted token file and is never included in logs or error messages.
+/// SecretReference format: vault://mount/path/to/secret/field
+/// </summary>
+public sealed class HashicorpVaultSecretProvider(
+    IConfiguration configuration,
+    IHttpClientFactory httpClientFactory) : ISecretVaultProvider
+{
+    public string ProviderKey => "hashicorp-vault";
+
+    public async Task<SecretValue> ResolveAsync(string secretReference, CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(secretReference, UriKind.Absolute, out var reference) ||
+            !reference.Scheme.Equals("vault", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(reference.Host) ||
+            !string.IsNullOrEmpty(reference.Query) ||
+            !string.IsNullOrEmpty(reference.Fragment) ||
+            !string.IsNullOrEmpty(reference.UserInfo))
+            throw new InvalidOperationException("HashiCorp Vault reference must use vault://mount/path/secret/field.");
+
+        var segments = reference.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(Uri.UnescapeDataString).ToArray();
+        if (segments.Length < 2 || segments.Any(x =>
+            string.IsNullOrWhiteSpace(x) || x is "." or ".." ||
+            x.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.'))))
+            throw new InvalidOperationException("HashiCorp Vault reference contains an invalid path or field.");
+
+        var mount = reference.Host;
+        if (mount.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.')))
+            throw new InvalidOperationException("HashiCorp Vault mount name is invalid.");
+        var field = segments[^1];
+        var secretPath = string.Join('/', segments[..^1].Select(Uri.EscapeDataString));
+        var relativeUri = $"/v1/{Uri.EscapeDataString(mount)}/data/{secretPath}";
+
+        var addressText = configuration["Secrets:HashicorpVault:Address"];
+        if (!Uri.TryCreate(addressText, UriKind.Absolute, out var address) ||
+            (address.Scheme != Uri.UriSchemeHttps && !(address.Scheme == Uri.UriSchemeHttp && address.IsLoopback)))
+            throw new InvalidOperationException("HashiCorp Vault address must be HTTPS (HTTP is allowed only for loopback development).");
+
+        var token = ReadVaultToken();
+        var client = httpClientFactory.CreateClient("hashicorp-vault");
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(address, relativeUri));
+        request.Headers.TryAddWithoutValidation("X-Vault-Token", token);
+        var namespaceValue = configuration["Secrets:HashicorpVault:Namespace"];
+        if (!string.IsNullOrWhiteSpace(namespaceValue))
+            request.Headers.TryAddWithoutValidation("X-Vault-Namespace", namespaceValue);
+
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"HashiCorp Vault returned HTTP {(int)response.StatusCode}.");
+
+        if (response.Content.Headers.ContentLength is > 1024 * 1024)
+            throw new InvalidOperationException("HashiCorp Vault response exceeds the 1 MiB limit.");
+        await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        while (true)
+        {
+            var read = await responseStream.ReadAsync(chunk, cancellationToken);
+            if (read == 0) break;
+            if (buffer.Length + read > 1024 * 1024)
+                throw new InvalidOperationException("HashiCorp Vault response exceeds the 1 MiB limit.");
+            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
+        }
+
+        using var document = JsonDocument.Parse(buffer.ToArray(), new JsonDocumentOptions { MaxDepth = 12 });
+        if (!document.RootElement.TryGetProperty("data", out var data) ||
+            !data.TryGetProperty("data", out var secretData) ||
+            !secretData.TryGetProperty(field, out var secretElement) ||
+            secretElement.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            throw new InvalidOperationException("HashiCorp Vault secret field was not found.");
+
+        var secretText = secretElement.ValueKind == JsonValueKind.String
+            ? secretElement.GetString()
+            : secretElement.GetRawText();
+        if (string.IsNullOrEmpty(secretText))
+            throw new InvalidOperationException("HashiCorp Vault secret field is empty.");
+        return new SecretValue(secretText.ToCharArray());
+    }
+
+    private string ReadVaultToken()
+    {
+        var environmentName = configuration["Secrets:HashicorpVault:TokenEnvironmentVariable"] ?? "VAULT_TOKEN";
+        var token = Environment.GetEnvironmentVariable(environmentName);
+        var tokenFile = configuration["Secrets:HashicorpVault:TokenFile"];
+        if (string.IsNullOrWhiteSpace(token) && !string.IsNullOrWhiteSpace(tokenFile))
+        {
+            var fullPath = Path.GetFullPath(tokenFile);
+            if (!File.Exists(fullPath))
+                throw new InvalidOperationException("Configured HashiCorp Vault token file is not available.");
+            token = File.ReadAllText(fullPath).Trim();
+        }
+        if (string.IsNullOrWhiteSpace(token))
+            throw new InvalidOperationException("HashiCorp Vault token is not configured.");
+        return token;
+    }
+}
