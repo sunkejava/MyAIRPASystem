@@ -13,6 +13,10 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=myairpa.db"));
 builder.Services.AddScoped<ITaskDispatcher, TaskDispatcher>();
+builder.Services.AddSingleton<IAutomationAdapterRegistry, AutomationAdapterRegistry>();
+if (builder.Configuration.GetValue<bool>("Automation:EnableDryRun"))
+    builder.Services.AddSingleton<IAutomationSystemAdapter, DryRunAutomationAdapter>();
+builder.Services.AddHostedService<AutomationWorker>();
 builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 var signingKey = builder.Configuration["Jwt:SigningKey"];
@@ -160,6 +164,22 @@ api.MapPost("/systems", async (CreateSystemRequest request, ClaimsPrincipal prin
     db.Systems.Add(entity); await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/systems/{entity.Id}", entity);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
+api.MapGet("/adapters", (IAutomationAdapterRegistry registry) =>
+    Results.Ok(registry.All.Select(x => new { x.Key, capabilities = x.Capabilities })));
+api.MapPost("/tasks/{taskId:guid}/configure", async (Guid taskId, ConfigureTaskRequest request, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+{
+    var tenantId = principal.GetTenantId();
+    var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, ct);
+    if (task is null) return Results.NotFound();
+    var system = await db.Systems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.SystemId && x.CompanyId == task.CompanyId && x.Enabled && x.Company!.TenantId == tenantId, ct);
+    if (system is null) return Results.BadRequest(new { message = "自动化系统不存在、已停用或不属于当前企业" });
+    task.SystemId = system.Id;
+    if (task.Status == "WaitingForConfiguration") task.Status = "Queued";
+    task.LastError = null;
+    task.CompletedAt = null;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(task);
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 api.MapGet("/tasks", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
     Results.Ok(await db.AutomationTasks.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId()).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct)));
 api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principal, AppDbContext db, ITaskDispatcher dispatcher, CancellationToken ct) =>
@@ -173,6 +193,7 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 app.Run();
 
+public sealed record ConfigureTaskRequest(Guid SystemId);
 public sealed record UserSummary(Guid Id, string Email, string DisplayName, string Role, bool Enabled, DateTime CreatedAt);
 public sealed record CreateUserRequest(string Email, string Password, string? DisplayName, string? Role);
 public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
