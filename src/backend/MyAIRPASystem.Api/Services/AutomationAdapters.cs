@@ -2,7 +2,7 @@ using MyAIRPASystem.Api.Data;
 namespace MyAIRPASystem.Api.Services;
 
 public sealed record AdapterCapability(string Key, string Description, bool RequiresHumanApproval = false);
-public sealed record AutomationExecutionContext(Guid TenantId, Guid CompanyId, Guid SystemId, Guid TaskId, string TraceId, string Instruction, bool Approved = false);
+public sealed record AutomationExecutionContext(Guid TenantId, Guid CompanyId, Guid SystemId, Guid TaskId, string TraceId, string Instruction, bool Approved = false, string ConfigurationJson = "{}");
 public sealed record AutomationExecutionResult(string Status, string? ResultJson = null, string? Error = null);
 
 public interface IAutomationSystemAdapter
