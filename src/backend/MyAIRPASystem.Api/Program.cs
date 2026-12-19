@@ -426,10 +426,32 @@ api.MapPut("/users/{userId:guid}/access", async (Guid userId, UpdateUserAccessRe
     await transaction.CommitAsync(ct);
     return Results.Ok(new UserSummary(user.Id, user.Email, user.DisplayName, user.Role, user.Enabled, user.CreatedAt));
 }).RequireAuthorization(policy => policy.RequireRole("Owner"));
-api.MapGet("/audit", async (ClaimsPrincipal principal, AppDbContext db, int? take, CancellationToken ct) =>
-    Results.Ok(await db.AuditEvents.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId())
-        .OrderByDescending(x => x.CreatedAt).Take(Math.Clamp(take ?? 50, 1, 200)).ToListAsync(ct)))
-    .RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
+api.MapGet("/audit", async (
+    ClaimsPrincipal principal,
+    AppDbContext db,
+    int? take,
+    string? action,
+    string? resourceType,
+    DateTime? fromUtc,
+    DateTime? toUtc,
+    CancellationToken ct) =>
+{
+    if (fromUtc.HasValue && toUtc.HasValue && fromUtc.Value > toUtc.Value)
+        return Results.BadRequest(new { message = "fromUtc 不能晚于 toUtc。" });
+
+    var query = db.AuditEvents.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId());
+    if (!string.IsNullOrWhiteSpace(action))
+        query = query.Where(x => x.Action == action.Trim());
+    if (!string.IsNullOrWhiteSpace(resourceType))
+        query = query.Where(x => x.ResourceType == resourceType.Trim());
+    if (fromUtc.HasValue)
+        query = query.Where(x => x.CreatedAt >= fromUtc.Value.ToUniversalTime());
+    if (toUtc.HasValue)
+        query = query.Where(x => x.CreatedAt <= toUtc.Value.ToUniversalTime());
+
+    return Results.Ok(await query.OrderByDescending(x => x.CreatedAt)
+        .Take(Math.Clamp(take ?? 50, 1, 200)).ToListAsync(ct));
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
 api.MapGet("/tenants/current", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
 {
     var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(x => x.Id == principal.GetTenantId(), ct);
