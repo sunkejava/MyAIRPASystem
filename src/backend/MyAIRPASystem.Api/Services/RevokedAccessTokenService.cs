@@ -26,7 +26,7 @@ public sealed class RevokedAccessTokenService(AppDbContext db) : IRevokedAccessT
 
     public async Task RevokeCurrentAsync(ClaimsPrincipal principal, string? ipAddress, CancellationToken cancellationToken)
     {
-        var tokenId = principal.FindFirstValue(JwtRegisteredClaimNames.Jti);
+        var tokenId = principal.FindFirstValue(JwtRegisteredClaimNames.Jti) ?? principal.FindFirstValue(ClaimTypes.SerialNumber);
         var userIdText = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var tenantIdText = principal.FindFirstValue("tenant_id");
         var expiresText = principal.FindFirstValue(JwtRegisteredClaimNames.Exp);
