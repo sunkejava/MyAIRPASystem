@@ -45,10 +45,8 @@
 - [x] Tenant-scoped credential reference metadata API (vault backend and secret resolution remain open)
 
 ## P4 — Voice and agent (planned)
-- [x] Streaming speech-to-text provider contract
-- [ ] Streaming speech-to-text provider implementation
-- [x] Text-to-speech provider contract
-- [ ] Text-to-speech provider implementation
+- [x] Speech-to-text provider contract and OpenAI-compatible audio transcription adapter (final result; provider-specific streaming partials remain open)
+- [x] Text-to-speech provider contract and OpenAI-compatible audio synthesis adapter
 - [ ] Intent extraction and structured task plan
 - [ ] Approval gates and SignalR progress
 - [x] Agent model provider contract
@@ -67,7 +65,8 @@
 - [x] Approval and authentication challenge center; task retry/cancel/approval controls
 - [ ] Full task detail and live human handoff screens
 - [ ] Audit, user/role and authentication challenge management UI
-- [ ] Voice interaction and realtime progress UI
+- [x] Browser microphone capture, transcription-to-task input and TTS playback controls
+- [ ] Realtime task progress and streaming partial transcription UI
 
 ## P7 — Enterprise readiness (planned)
 - [ ] PostgreSQL/MySQL providers and formal migration strategy
