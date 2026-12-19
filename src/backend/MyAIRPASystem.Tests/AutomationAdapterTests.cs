@@ -115,4 +115,19 @@ public sealed class AutomationAdapterTests
             provider.SignChallengeAsync("thumbprint", new byte[] { 1, 2, 3 }, CancellationToken.None));
     }
 
+    [Fact]
+    public void AdapterConfigurationValidatorRejectsSecretFieldsAndExtractsCredentialReferences()
+    {
+        Assert.False(AdapterConfigurationValidator.TryNormalize(
+            """{"api_key":"do-not-store"}""", out _, out _, out _));
+
+        var credentialId = Guid.NewGuid();
+        Assert.True(AdapterConfigurationValidator.TryNormalize(
+            $"""{"baseUrl":"https://portal.example.test","credentialReferenceId":"{{credentialId}}"}""",
+            out var normalized, out var references, out var error));
+        Assert.Null(error);
+        Assert.Contains(credentialId, references);
+        Assert.Contains("baseUrl", normalized);
+    }
+
 }
