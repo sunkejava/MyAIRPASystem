@@ -180,6 +180,12 @@ auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordSe
     var refreshToken = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
     return Results.Ok(tokens.Create(user, refreshToken));
 }).RequireRateLimiting("auth-login");
+auth.MapPost("/logout", async (RefreshRequest request, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.BadRequest(new { message = "RefreshToken 不能为空。" });
+    await refreshTokens.RevokeAsync(request.RefreshToken, http.Connection.RemoteIpAddress?.ToString(), ct);
+    return Results.NoContent();
+}).RequireRateLimiting("auth-login");
 auth.MapPost("/refresh", async (RefreshRequest request, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.BadRequest(new { message = "RefreshToken 不能为空。" });
@@ -190,12 +196,6 @@ auth.MapPost("/refresh", async (RefreshRequest request, ITokenService tokens, IR
 
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
-api.MapPost("/auth/logout", async (RefreshRequest request, ClaimsPrincipal principal, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
-{
-    if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.BadRequest(new { message = "RefreshToken 不能为空。" });
-    await refreshTokens.RevokeAsync(request.RefreshToken, principal.GetUserId(), http.Connection.RemoteIpAddress?.ToString(), ct);
-    return Results.NoContent();
-}).RequireAuthorization();
 api.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { userId = user.FindFirstValue(ClaimTypes.NameIdentifier), tenantId = user.FindFirstValue("tenant_id"), email = user.FindFirstValue(ClaimTypes.Email), role = user.FindFirstValue(ClaimTypes.Role) }));
 api.MapGet("/users", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Users.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId())
