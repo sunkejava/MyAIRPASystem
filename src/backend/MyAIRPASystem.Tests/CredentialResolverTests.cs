@@ -67,9 +67,9 @@ public sealed class CredentialResolverTests
                 .ResolveAsync("vault://secret/tenant-a/company-a/portal/password", CancellationToken.None);
 
             Assert.Equal("vault-secret-value", new string(secret.Value.Span));
-            Assert.Equal("/v1/secret/data/tenant-a/company-a/portal", handler.LastRequest!.RequestUri!.AbsolutePath);
-            Assert.Equal("vault-token-never-log", handler.LastRequest.Headers.GetValues("X-Vault-Token").Single());
-            Assert.Equal("tenant-a", handler.LastRequest.Headers.GetValues("X-Vault-Namespace").Single());
+            Assert.Equal("/v1/secret/data/tenant-a/company-a/portal", handler.LastUri!.AbsolutePath);
+            Assert.Equal("vault-token-never-log", handler.LastVaultToken);
+            Assert.Equal("tenant-a", handler.LastNamespace);
         }
         finally
         {
@@ -129,10 +129,14 @@ public sealed class CredentialResolverTests
 
     private sealed class RecordingHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
-        public HttpRequestMessage? LastRequest { get; private set; }
+        public Uri? LastUri { get; private set; }
+        public string? LastVaultToken { get; private set; }
+        public string? LastNamespace { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            LastRequest = request;
+            LastUri = request.RequestUri;
+            LastVaultToken = request.Headers.TryGetValues("X-Vault-Token", out var token) ? token.Single() : null;
+            LastNamespace = request.Headers.TryGetValues("X-Vault-Namespace", out var ns) ? ns.Single() : null;
             return Task.FromResult(respond(request));
         }
     }
