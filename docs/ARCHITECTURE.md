@@ -56,6 +56,8 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 - 适配器接受 JSON actions 计划；模型生成的计划仍是不可信数据，不能绕过 allowlist、字段检查或审批。
 
 ## 实时任务状态
+- Playwright 执行时由 Worker 注入租户/任务作用域的数据库 checkpoint sink；计划校验、动作开始/完成、观察和结果验证均追加顺序检查点。检查点仅持久化 SHA-256 摘要，不保存原始计划、表单值或页面观察内容。
+- 检查点用于审计和故障定位，目前尚不等同于自动断点续跑：外部动作成功后、完成检查点落库前发生进程崩溃时，仍需适配器提供幂等键或人工核对，禁止盲目重放提交动作。
 - TaskHub 仅从已验证 JWT 的 tenant_id 声明加入租户组，不接受客户端指定 group。
 - Worker 状态变化推送 taskUpdated 事件；前端自动重连并刷新任务列表。
 - SignalR 浏览器 WebSocket 使用 access_token 查询参数，JWT 只在 /hubs/tasks 路径读取；Nginx access log 使用 $uri 而非 $request，避免记录 query token，ASP.NET Hosting Diagnostics 请求日志降为 Warning。
