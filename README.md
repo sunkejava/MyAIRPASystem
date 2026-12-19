@@ -42,7 +42,7 @@ npm install
 npm run dev
 ```
 
-默认前端 API 地址为 http://localhost:5000，可通过 VITE_API_BASE_URL 覆盖。
+开发环境由 Vite 将 /api 与 /health 代理到 http://127.0.0.1:5000；生产环境使用同源 API 路径，可通过 VITE_API_BASE_URL 覆盖。
 
 ## 当前实现边界
 仓库按 P1-P7 路线持续交付。任务目前仍处于入队/运行时建设阶段；未配置的短信、CA/UKey、语音和模型服务不会被假报为已连接。SQLite 启动时执行兼容性幂等升级；生产部署应使用受控密钥、正式迁移流程、TLS、备份和外部密钥管理。
@@ -92,7 +92,7 @@ PowerShell:
     $env:Agent__Model = "your-local-model"
     # 如果服务要求认证，再设置 Agent__ApiKey；不要写入 appsettings.json 或提交到 Git。
 
-POST /api/v1/agent/plan 接收 CompanyId、可选 SystemId 和 Instruction，只返回结构化执行计划，不会自动执行任何步骤。远程模型地址必须使用 HTTPS；HTTP 仅允许本机回环地址。模型输出是不可信数据，后续执行前仍须做能力校验、审批和人工认证。
+POST /api/v1/agent/plan 接收 CompanyId、可选 SystemId 和 Instruction，只返回结构化执行计划，不会自动执行任何步骤。创建高风险任务时，POST /api/v1/tasks 可设置 requiresApproval=true，使任务在 AwaitingApproval 状态等待审批；Playwright 适配器也会在检测到 submit/high-risk 动作时自动挂起并创建审批。远程模型地址必须使用 HTTPS；HTTP 仅允许本机回环地址。模型输出是不可信数据，后续执行前仍须做能力校验、审批和人工认证。
 
 ## 浏览器语音输入与播报（可选）
 
