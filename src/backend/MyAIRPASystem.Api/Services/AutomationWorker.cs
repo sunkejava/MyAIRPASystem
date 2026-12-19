@@ -121,6 +121,7 @@ public sealed class AutomationWorker(
                     task.Status = "Cancelled";
                     task.CompletedAt = DateTime.UtcNow;
                     task.LeaseExpiresAt = null;
+                    task.LeaseId = null;
                     task.LastError = "任务已按用户请求取消。";
                     await TaskCheckpointWriter.AppendAsync(db, task, "ExecutionCancelled", task.Status, null, ct);
                     await db.SaveChangesAsync(ct);
