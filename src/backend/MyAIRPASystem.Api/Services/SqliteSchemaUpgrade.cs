@@ -76,6 +76,7 @@ public static class SqliteSchemaUpgrade
             """CREATE TABLE IF NOT EXISTS "RefreshTokens" ("Id" TEXT NOT NULL CONSTRAINT "PK_RefreshTokens" PRIMARY KEY, "UserId" TEXT NOT NULL, "FamilyId" TEXT NOT NULL, "TokenHash" TEXT NOT NULL, "ReplacedByTokenHash" TEXT NULL, "CreatedByIp" TEXT NULL, "RevokedByIp" TEXT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "ExpiresAt" TEXT NOT NULL, "RevokedAt" TEXT NULL, CONSTRAINT "FK_RefreshTokens_Users_UserId" FOREIGN KEY ("UserId") REFERENCES "Users" ("Id") ON DELETE CASCADE)""",
             """CREATE TABLE IF NOT EXISTS "RevokedAccessTokens" ("TokenId" TEXT NOT NULL CONSTRAINT "PK_RevokedAccessTokens" PRIMARY KEY, "UserId" TEXT NOT NULL, "TenantId" TEXT NOT NULL, "ExpiresAt" TEXT NOT NULL, "RevokedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "RevokedByIp" TEXT NULL, CONSTRAINT "FK_RevokedAccessTokens_Users_UserId" FOREIGN KEY ("UserId") REFERENCES "Users" ("Id") ON DELETE CASCADE)""",
             """CREATE TABLE IF NOT EXISTS "AutomationTaskCheckpoints" ("Id" TEXT NOT NULL CONSTRAINT "PK_AutomationTaskCheckpoints" PRIMARY KEY, "TenantId" TEXT NOT NULL, "TaskId" TEXT NOT NULL, "Sequence" INTEGER NOT NULL, "Stage" TEXT NOT NULL, "Status" TEXT NOT NULL, "PayloadSha256" TEXT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "FK_AutomationTaskCheckpoints_AutomationTasks_TaskId" FOREIGN KEY ("TaskId") REFERENCES "AutomationTasks" ("Id") ON DELETE CASCADE)""",
+            """CREATE TABLE IF NOT EXISTS "AutomationArtifacts" ("Id" TEXT NOT NULL CONSTRAINT "PK_AutomationArtifacts" PRIMARY KEY, "TenantId" TEXT NOT NULL, "TaskId" TEXT NOT NULL, "FileName" TEXT NOT NULL, "ContentType" TEXT NOT NULL, "StorageKey" TEXT NOT NULL, "SizeBytes" INTEGER NOT NULL, "Sha256" TEXT NOT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "FK_AutomationArtifacts_AutomationTasks_TaskId" FOREIGN KEY ("TaskId") REFERENCES "AutomationTasks" ("Id") ON DELETE CASCADE)""",
         ];
 
         foreach (var statement in statements)
@@ -139,7 +140,9 @@ public static class SqliteSchemaUpgrade
             """CREATE INDEX IF NOT EXISTS "IX_RefreshTokens_FamilyId_RevokedAt" ON "RefreshTokens" ("FamilyId", "RevokedAt")""",
             """CREATE INDEX IF NOT EXISTS "IX_RevokedAccessTokens_ExpiresAt" ON "RevokedAccessTokens" ("ExpiresAt")""",
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_AutomationTaskCheckpoints_TaskId_Sequence" ON "AutomationTaskCheckpoints" ("TaskId", "Sequence")""",
-            """CREATE INDEX IF NOT EXISTS "IX_AutomationTaskCheckpoints_TenantId_TaskId_CreatedAt" ON "AutomationTaskCheckpoints" ("TenantId", "TaskId", "CreatedAt")"""
+            """CREATE INDEX IF NOT EXISTS "IX_AutomationTaskCheckpoints_TenantId_TaskId_CreatedAt" ON "AutomationTaskCheckpoints" ("TenantId", "TaskId", "CreatedAt")""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_AutomationArtifacts_TaskId_StorageKey" ON "AutomationArtifacts" ("TaskId", "StorageKey")""",
+            """CREATE INDEX IF NOT EXISTS "IX_AutomationArtifacts_TenantId_TaskId_CreatedAt" ON "AutomationArtifacts" ("TenantId", "TaskId", "CreatedAt")"""
         ];
 
         foreach (var statement in statements)
