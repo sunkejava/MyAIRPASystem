@@ -30,6 +30,31 @@ public sealed class PlaywrightAutomationAdapterTests
     }
 
     [Fact]
+    public async Task RelativeNavigationUsesTenantSystemBaseUrl()
+    {
+        var browser = new FakeBrowser();
+        var adapter = new PlaywrightAutomationAdapter(browser, NullLogger<PlaywrightAutomationAdapter>.Instance);
+        const string plan = """
+            {
+              "actions": [
+                { "action": "navigate", "target": "/login", "risk": "low" }
+              ],
+              "expectedOutcome": "Portal"
+            }
+            """;
+        var context = CreateContext(approved: false) with
+        {
+            Instruction = plan,
+            ConfigurationJson = """{"baseUrl":"https://portal.example.test"}"""
+        };
+
+        var result = await adapter.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("Succeeded", result.Status);
+        Assert.Equal("https://portal.example.test/login", browser.Actions.Single().Target);
+    }
+
+    [Fact]
     public async Task ApprovedPlanExecutesAndVerifiesExpectedOutcome()
     {
         var browser = new FakeBrowser();
