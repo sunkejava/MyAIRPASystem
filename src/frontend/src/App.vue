@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workflow, ShieldCheck, Mic, Volume2 } from 'lucide-vue-next'
+import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workflow, ShieldCheck, Mic, Volume2, Sparkles } from 'lucide-vue-next'
 type User={userId:string;tenantId:string;email:string;role:string}
 type Company={id:string;name:string}
 type Task={id:string;instruction:string;status:string;createdAt:string;traceId:string}
@@ -15,6 +15,7 @@ const instruction=ref(''),companyId=ref(''),systemId=ref(''),systemName=ref(''),
 const ready=computed(()=>!!token.value&&!!user.value)
 const recording=ref(false)
 const requiresApproval=ref(false)
+const planning=ref(false)
 let recorder:MediaRecorder|null=null
 let audioChunks:Blob[]=[]
 const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${token.value}`})
@@ -46,6 +47,18 @@ async function loadSystems(){if(!companyId.value){systems.value=[];systemId.valu
 async function createSystem(){try{await apiCall('/api/v1/systems',{method:'POST',body:JSON.stringify({companyId:companyId.value,name:systemName.value,adapterKey:adapterKey.value})});systemName.value='';await loadSystems()}catch(e){error.value=e instanceof Error?e.message:'创建系统失败'}}
 async function loadTasks(){tasks.value=await apiCall('/api/v1/tasks')}
 async function createCompany(){try{await apiCall('/api/v1/companies',{method:'POST',body:JSON.stringify({name:companyName.value})});companyName.value='';await loadCompanies()}catch(e){error.value=e instanceof Error?e.message:'创建失败'}}
+async function generatePlan(){
+ if(!instruction.value.trim()||!companyId.value)return
+ planning.value=true;error.value=''
+ try{
+  const result=await apiCall('/api/v1/agent/plan',{method:'POST',body:JSON.stringify({companyId:companyId.value,systemId:systemId.value||null,instruction:instruction.value})})
+  instruction.value=result.plan
+  try{
+   const plan=JSON.parse(result.plan)
+   requiresApproval.value=!!plan.requiresHumanApproval||!!plan.actions?.some((x:any)=>x.risk==='high'||x.action==='submit')
+  }catch{requiresApproval.value=true;error.value='模型返回的计划不是有效 JSON，已默认要求审批，请检查计划内容'}
+ }catch(e){error.value=e instanceof Error?e.message:'AI 计划生成失败'}finally{planning.value=false}
+}
 async function dispatch(){try{await apiCall('/api/v1/tasks',{method:'POST',body:JSON.stringify({companyId:companyId.value,systemId:systemId.value||null,instruction:instruction.value,inputMode:'Text',requiresApproval:requiresApproval.value})});instruction.value='';requiresApproval.value=false;await loadTasks()}catch(e){error.value=e instanceof Error?e.message:'派发失败'}}
 async function toggleRecording(){
  if(recording.value&&recorder){recorder.stop();recording.value=false;return}
@@ -114,7 +127,7 @@ onUnmounted(()=>{if(recorder?.state==='recording')recorder.stop()})
  <section class="dispatch card"><div class="section-heading"><div><span class="eyebrow">NEW AUTOMATION</span><h3>派发新任务</h3></div><span class="hint">租户范围由服务端身份验证决定</span></div>
  <div class="scope"><label>目标企业<select v-model="companyId" @change="loadSystems"><option value="" disabled>请选择企业</option><option v-for="c in companies" :key="c.id" :value="c.id">{{c.name}}</option></select></label></div>
  <textarea v-model="instruction" placeholder="例如：登录 A 系统，查询本月社保缴纳记录并下载报表……"></textarea>
- <div class="composer-foot"><label class="hint"><input type="checkbox" v-model="requiresApproval"/>执行前需要审批</label><button class="text-button" :disabled="!companyId" @click="toggleRecording"><Mic :size="16"/>{{recording?'停止录音':'语音输入'}}</button><button class="text-button" :disabled="!instruction.trim()" @click="speakInstruction"><Volume2 :size="16"/>朗读</button><button class="primary" :disabled="!instruction.trim()||!companyId" @click="dispatch"><Plus :size="17"/>派发任务</button></div></section>
+ <div class="composer-foot"><label class="hint"><input type="checkbox" v-model="requiresApproval"/>执行前需要审批</label><button class="text-button" :disabled="!companyId||!instruction.trim()||planning" @click="generatePlan"><Sparkles :size="16"/>{{planning?'生成中…':'AI 规划'}}</button><button class="text-button" :disabled="!companyId" @click="toggleRecording"><Mic :size="16"/>{{recording?'停止录音':'语音输入'}}</button><button class="text-button" :disabled="!instruction.trim()" @click="speakInstruction"><Volume2 :size="16"/>朗读</button><button class="primary" :disabled="!instruction.trim()||!companyId" @click="dispatch"><Plus :size="17"/>派发任务</button></div></section>
  <section class="stats"><div class="stat card"><span>任务总数</span><b>{{tasks.length}}</b><small>最近 100 条</small></div><div class="stat card"><span>执行中</span><b>{{tasks.filter(t=>t.status==='Running').length}}</b><small>实时状态</small></div><div class="stat card"><span>已完成</span><b>{{tasks.filter(t=>t.status==='Succeeded').length}}</b><small>成功任务</small></div><div class="stat card"><span>企业数量</span><b>{{companies.length}}</b><small>当前租户范围</small></div></section>
  <section v-if="active==='security'" class="card task-panel"><div class="section-heading"><h3>待处理审批</h3><button class="text-button" @click="loadSecurity"><RefreshCw :size="15"/>刷新</button></div>
  <div v-for="a in approvals.filter(x=>x.status==='Pending')" :key="a.id" class="task-row"><div class="task-info"><b>{{a.reason}}</b><small>任务 {{a.taskId}} · {{new Date(a.createdAt).toLocaleString()}}</small></div><span class="status">{{a.status}}</span><div v-if="['Owner','Admin'].includes(user?.role||'')" class="task-actions"><button class="text-button" @click="decideApproval(a.id,'Approved')">批准</button><button class="text-button" @click="decideApproval(a.id,'Rejected')">拒绝</button></div></div>
