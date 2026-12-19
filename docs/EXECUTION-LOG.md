@@ -26,9 +26,9 @@ Branch: main
 - Tenant-scoped task cancellation endpoint.
 - Persisted cancellation request timestamp and additive SQLite upgrade.
 - Worker polls cancellation state and passes a task-scoped CancellationToken to adapters.
-- Worker renews the five-minute lease every 30 seconds during long-running execution.
+- Worker renews the five-minute lease every 30 seconds during long-running execution; a per-claim LeaseId fences stale workers from renewing or finalizing work owned by a newer worker.
 - Worker rechecks cancellation at the adapter-completion boundary.
-- Remaining: integration test of a genuinely running cancellable adapter, distributed lease/claim tests, full Observe/Plan/Act/Verify checkpoint recovery, artifact lifecycle and deterministic replay.
+- Remaining: integration test of a genuinely running cancellable adapter, multi-process lease contention tests, full Observe/Plan/Act/Verify checkpoint recovery, artifact lifecycle and deterministic replay.
 
 ### P5 — Adapter configuration
 - Tenant/company/system scoped JSON configuration, secret-key rejection and ownership validation for credential-reference IDs.
