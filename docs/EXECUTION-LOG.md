@@ -59,3 +59,5 @@ Branch: main
 - Do not bypass CAPTCHA, MFA, UKey PIN prompts or human verification.
 - Never submit real social-insurance, medical-insurance, housing-fund or other external filings without explicit task-level human approval.
 - Use dry-run by default for external systems.
+
+- Validation handoff: PR #6 validates the new HashiCorp Vault KV v2 provider, credential resolver tests and all existing P1/P2 runtime changes.
