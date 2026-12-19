@@ -84,6 +84,7 @@ public sealed class AutomationWorker(
                         new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction,
                             await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Approved", ct),
                             system.ConfigurationJson), executionCts.Token);
+                    executionCts.Token.ThrowIfCancellationRequested();
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && executionCts.IsCancellationRequested)
                 {
@@ -148,14 +149,22 @@ public sealed class AutomationWorker(
     {
         while (!monitorToken.IsCancellationRequested)
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var requested = await db.AutomationTasks.AsNoTracking()
-                .AnyAsync(x => x.Id == taskId && x.TenantId == tenantId && x.CancelRequestedAt != null, monitorToken);
-            if (requested)
+            try
             {
-                executionCts.Cancel();
-                return;
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var requested = await db.AutomationTasks.AsNoTracking()
+                    .AnyAsync(x => x.Id == taskId && x.TenantId == tenantId && x.CancelRequestedAt != null, monitorToken);
+                if (requested)
+                {
+                    executionCts.Cancel();
+                    return;
+                }
+            }
+            catch (OperationCanceledException) when (monitorToken.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not poll cancellation state for task {TaskId}", taskId);
             }
             await Task.Delay(TimeSpan.FromSeconds(1), monitorToken);
         }
