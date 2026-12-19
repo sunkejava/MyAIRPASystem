@@ -18,10 +18,22 @@ public static class SqliteSchemaUpgrade
 
     private static async Task AddColumnIfMissing(AppDbContext db, string column, string definition, CancellationToken ct)
     {
-        var count = await db.Database.SqlQueryRaw<int>(
-            $"SELECT COUNT(*) AS Value FROM pragma_table_info('AutomationTasks') WHERE name = '{column}'")
+        var count = await db.Database.SqlQuery<int>(
+            $"SELECT COUNT(*) AS Value FROM pragma_table_info('AutomationTasks') WHERE name = {column}")
             .SingleAsync(ct);
-        if (count == 0)
-            await db.Database.ExecuteSqlRawAsync($"ALTER TABLE \"AutomationTasks\" ADD COLUMN \"{column}\" {definition}", ct);
+        if (count != 0) return;
+
+        var statement = (column, definition) switch
+        {
+            ("StartedAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"StartedAt\" TEXT NULL",
+            ("CompletedAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"CompletedAt\" TEXT NULL",
+            ("AttemptCount", "INTEGER NOT NULL DEFAULT 0") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"AttemptCount\" INTEGER NOT NULL DEFAULT 0",
+            ("LastError", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"LastError\" TEXT NULL",
+            ("MaxAttempts", "INTEGER NOT NULL DEFAULT 3") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"MaxAttempts\" INTEGER NOT NULL DEFAULT 3",
+            ("NextAttemptAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"NextAttemptAt\" TEXT NULL",
+            ("LeaseExpiresAt", "TEXT NULL") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"LeaseExpiresAt\" TEXT NULL",
+            _ => throw new InvalidOperationException($"Unsupported SQLite schema upgrade column: {column}")
+        };
+        await db.Database.ExecuteSqlRawAsync(statement, ct);
     }
 }
