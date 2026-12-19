@@ -50,7 +50,7 @@ public static class WorkflowEndpoints
             {
                 TenantId = tenantId, CompanyId = request.CompanyId, SystemId = request.SystemId, TaskId = request.TaskId,
                 Type = request.Type, DisplayMessage = request.DisplayMessage.Trim(), ProviderKey = string.IsNullOrWhiteSpace(request.ProviderKey) ? "manual" : request.ProviderKey.Trim(),
-                ProviderChallengeId = string.IsNullOrWhiteSpace(request.ProviderChallengeId) ? null : request.ProviderChallengeId.Trim(),
+                ProviderChallengeId = null,
                 ExpiresAt = DateTime.UtcNow.AddMinutes(request.ExpiresInMinutes)
             };
             db.AuthChallenges.Add(challenge);
@@ -226,7 +226,7 @@ internal static class WorkflowPrincipalExtensions
         Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : throw new UnauthorizedAccessException("Token 缺少用户声明");
 }
 
-public sealed record CreateAuthChallengeRequest(Guid CompanyId, Guid SystemId, Guid? TaskId, string Type, string DisplayMessage, string? ProviderKey, string? ProviderChallengeId, int ExpiresInMinutes = 10);
+public sealed record CreateAuthChallengeRequest(Guid CompanyId, Guid SystemId, Guid? TaskId, string Type, string DisplayMessage, string? ProviderKey, int ExpiresInMinutes = 10);
 public sealed record ResolveAuthChallengeRequest(bool UserConfirmed);
 public sealed record RequestTaskApprovalRequest(string Reason);
 public sealed record DecideTaskApprovalRequest(string Decision, string? Note);
