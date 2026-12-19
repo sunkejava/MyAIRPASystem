@@ -95,7 +95,7 @@ public static class SqliteSchemaUpgrade
             ("Companies", "Code") => "ALTER TABLE \"Companies\" ADD COLUMN \"Code\" TEXT NOT NULL DEFAULT ''",
             ("Systems", "Code") => "ALTER TABLE \"Systems\" ADD COLUMN \"Code\" TEXT NOT NULL DEFAULT ''",
             ("Systems", "Enabled") => "ALTER TABLE \"Systems\" ADD COLUMN \"Enabled\" INTEGER NOT NULL DEFAULT 1",
-            ("Systems", "ConfigurationJson") => "ALTER TABLE \"Systems\" ADD COLUMN \"ConfigurationJson\" TEXT NOT NULL DEFAULT '{}'",
+            ("Systems", "ConfigurationJson") => """ALTER TABLE "Systems" ADD COLUMN "ConfigurationJson" TEXT NOT NULL DEFAULT '{}'""",
             ("AuditEvents", "IpAddress") => "ALTER TABLE \"AuditEvents\" ADD COLUMN \"IpAddress\" TEXT NULL",
             ("AutomationTasks", "TraceId") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"TraceId\" TEXT NOT NULL DEFAULT ''",
             ("AutomationTasks", "StartedAt") => "ALTER TABLE \"AutomationTasks\" ADD COLUMN \"StartedAt\" TEXT NULL",
