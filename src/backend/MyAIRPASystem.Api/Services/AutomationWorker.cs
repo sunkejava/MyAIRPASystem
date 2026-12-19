@@ -23,18 +23,23 @@ public sealed class AutomationWorker(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await RecoverExpiredLeasesAsync(db, ct);
+        var now = DateTime.UtcNow;
         var ids = await db.AutomationTasks.AsNoTracking()
-            .Where(x => x.Status == "Queued")
+            .Where(x => x.Status == "Queued" && (x.NextAttemptAt == null || x.NextAttemptAt <= now))
             .OrderBy(x => x.CreatedAt).Select(x => x.Id).Take(10).ToListAsync(ct);
 
         foreach (var id in ids)
         {
-            var now = DateTime.UtcNow;
-            var claimed = await db.AutomationTasks.Where(x => x.Id == id && x.Status == "Queued")
+            now = DateTime.UtcNow;
+            var claimed = await db.AutomationTasks.Where(x => x.Id == id && x.Status == "Queued" &&
+                    (x.NextAttemptAt == null || x.NextAttemptAt <= now))
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.Status, "Running")
                     .SetProperty(x => x.StartedAt, now)
+                    .SetProperty(x => x.LeaseExpiresAt, now.AddMinutes(5))
                     .SetProperty(x => x.AttemptCount, x => x.AttemptCount + 1)
+                    .SetProperty(x => x.NextAttemptAt, (DateTime?)null)
                     .SetProperty(x => x.LastError, (string?)null), ct);
             if (claimed == 0) continue;
 
@@ -44,6 +49,7 @@ public sealed class AutomationWorker(
                 task.Status = "WaitingForConfiguration";
                 task.LastError = "尚未选择企业自动化系统，请配置系统后重新入队。";
                 task.StartedAt = null;
+                task.LeaseExpiresAt = null;
                 await db.SaveChangesAsync(ct);
                 continue;
             }
@@ -55,6 +61,7 @@ public sealed class AutomationWorker(
                 task.Status = "Failed";
                 task.LastError = system is null ? "自动化系统不存在或已停用。" : $"未注册适配器：{system.AdapterKey}";
                 task.CompletedAt = DateTime.UtcNow;
+                task.LeaseExpiresAt = null;
                 await db.SaveChangesAsync(ct);
                 continue;
             }
@@ -66,17 +73,48 @@ public sealed class AutomationWorker(
                 task.Status = result.Status is "Succeeded" or "WaitingForHuman" or "Failed" ? result.Status : "Failed";
                 task.ResultJson = result.ResultJson;
                 task.LastError = result.Error;
-                if (task.Status is "Succeeded" or "Failed") task.CompletedAt = DateTime.UtcNow;
+                task.LeaseExpiresAt = null;
+                if (task.Status == "Succeeded" || task.Status == "Failed") task.CompletedAt = DateTime.UtcNow;
+                if (task.Status == "WaitingForHuman") task.StartedAt = null;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Task {TaskId} failed. TraceId={TraceId}", task.Id, task.TraceId);
-                task.Status = "Failed";
-                task.LastError = "执行器发生异常，请通过 TraceId 查看受控日志。";
-                task.CompletedAt = DateTime.UtcNow;
+                task.LeaseExpiresAt = null;
+                if (task.AttemptCount < task.MaxAttempts)
+                {
+                    task.Status = "Queued";
+                    task.StartedAt = null;
+                    task.NextAttemptAt = DateTime.UtcNow.AddSeconds(Math.Min(60, Math.Pow(2, task.AttemptCount)));
+                    task.LastError = "执行器暂时不可用，任务已安排自动重试。";
+                }
+                else
+                {
+                    task.Status = "Failed";
+                    task.LastError = "执行器多次失败，请通过 TraceId 查看受控日志。";
+                    task.CompletedAt = DateTime.UtcNow;
+                }
             }
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    private static async Task RecoverExpiredLeasesAsync(AppDbContext db, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        await db.AutomationTasks.Where(x => x.Status == "Running" && x.LeaseExpiresAt != null && x.LeaseExpiresAt <= now && x.AttemptCount < x.MaxAttempts)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, "Queued")
+                .SetProperty(x => x.StartedAt, (DateTime?)null)
+                .SetProperty(x => x.LeaseExpiresAt, (DateTime?)null)
+                .SetProperty(x => x.NextAttemptAt, now.AddSeconds(5))
+                .SetProperty(x => x.LastError, "Worker 租约超时，任务已恢复到队列。"), ct);
+        await db.AutomationTasks.Where(x => x.Status == "Running" && x.LeaseExpiresAt != null && x.LeaseExpiresAt <= now && x.AttemptCount >= x.MaxAttempts)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, "Failed")
+                .SetProperty(x => x.CompletedAt, now)
+                .SetProperty(x => x.LeaseExpiresAt, (DateTime?)null)
+                .SetProperty(x => x.LastError, "Worker 租约多次超时，任务已终止。"), ct);
     }
 }
