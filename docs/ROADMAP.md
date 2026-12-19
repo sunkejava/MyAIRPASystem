@@ -30,7 +30,7 @@
 ## P2 — Automation runtime (planned)
 - [x] SQLite-backed queue polling and atomic queued-task claiming via BackgroundService
 - [x] Task lifecycle state fields, WaitingForConfiguration and lease metadata
-- [x] Exponential retry, manual retry, queued-task cancellation and expired worker-lease recovery (running-task cooperative cancellation remains open)
+- [x] Exponential retry, manual retry, queued-task cancellation, running-task cooperative cancellation polling and expired worker-lease recovery
 - [x] Adapter SDK contract, capability registry and adapter discovery API
 - [x] Explicit opt-in dry-run adapter (no external side effects)
 - [ ] Signed adapter manifest, versioning and isolation
