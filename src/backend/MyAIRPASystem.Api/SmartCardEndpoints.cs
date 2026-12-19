@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using MyAIRPASystem.Api.Data;
 using MyAIRPASystem.Api.Services;
@@ -22,7 +23,7 @@ public static class SmartCardEndpoints
             ISmartCardCertificateProvider provider, AppDbContext db, CancellationToken ct) =>
         {
             if (!provider.IsSupported) return Results.Problem(title: "Smart-card provider unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
-            if (!Guid.TryParse(request.TaskId.ToString(), out _) || string.IsNullOrWhiteSpace(request.Thumbprint))
+            if (request.TaskId == Guid.Empty || string.IsNullOrWhiteSpace(request.Thumbprint) || string.IsNullOrWhiteSpace(request.ChallengeBase64))
                 return Results.BadRequest(new { message = "TaskId 和证书 Thumbprint 必填" });
             byte[] challenge;
             try { challenge = Convert.FromBase64String(request.ChallengeBase64); }
