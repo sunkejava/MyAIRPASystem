@@ -343,7 +343,7 @@ public sealed class TenantSecurityIntegrationTests
         using var taskJson = JsonDocument.Parse(await taskResponse.Content.ReadAsStringAsync());
         var taskId = taskJson.RootElement.GetProperty("id").GetGuid();
 
-        var adapter = factory.Services.GetRequiredService<BlockingTestAdapter>();
+        var adapter = factory.Services.GetRequiredService<ApiFactory.BlockingTestAdapter>();
         await adapter.Started.Task.WaitAsync(TimeSpan.FromSeconds(20));
 
         using var cancel = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/tasks/{taskId}/cancel");
