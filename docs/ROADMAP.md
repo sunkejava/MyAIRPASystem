@@ -21,8 +21,12 @@
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 
 ## P2 — Automation runtime (planned)
-- [ ] Durable queue, worker claiming, retry and cancellation
-- [ ] Adapter SDK, manifest and capability registry
+- [x] SQLite-backed queue polling and atomic queued-task claiming via BackgroundService
+- [x] Task lifecycle state fields and WaitingForConfiguration state
+- [ ] Retry/backoff, cancellation and worker lease recovery
+- [x] Adapter SDK contract, capability registry and adapter discovery API
+- [x] Explicit opt-in dry-run adapter (no external side effects)
+- [ ] Signed adapter manifest, versioning and isolation
 - [ ] Playwright browser executor and Windows UIA worker
 - [ ] Observe / Plan / Act / Verify orchestration
 - [ ] Screenshots, downloads, trace and replay
