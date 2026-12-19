@@ -39,6 +39,12 @@ public sealed class SqliteSchemaUpgradeTests
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='RequiresApproval'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('Systems') WHERE name='ConfigurationJson'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='CreatedByUserId'"));
+        Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='LeaseId'"));
+        Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='CancelRequestedAt'"));
+        Assert.Equal("{}", await ScalarAsync(connection, "SELECT \"ConfigurationJson\" FROM \"Systems\" WHERE \"Id\"='system-legacy'"));
+        Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='RefreshTokens'"));
+        Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='RevokedAccessTokens'"));
+        Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='AutomationTaskCheckpoints'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='TaskApprovals'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='AuthChallenges'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='CredentialReferences'"));
