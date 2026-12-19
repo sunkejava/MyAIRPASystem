@@ -16,7 +16,7 @@ jobs:
       - run: dotnet restore src/backend/MyAIRPASystem.sln
       - run: dotnet build src/backend/MyAIRPASystem.sln --no-restore --configuration Release
       - run: dotnet list src/backend/MyAIRPASystem.sln package --vulnerable --include-transitive
-      - name: Run backend unit and integration tests
+      - name: Run backend unit, integration and platform-fallback tests
         run: dotnet test src/backend/MyAIRPASystem.sln --no-build --configuration Release --logger "console;verbosity=normal"
   frontend:
     runs-on: ubuntu-latest
