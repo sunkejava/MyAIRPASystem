@@ -45,6 +45,7 @@
 - [ ] Full Observe / Plan / Act / Verify orchestration with durable checkpoints
 - [x] Playwright screenshot evidence and TraceId correlation
 - [x] Tenant/task-scoped artifact catalog and download API with path allowlist, SHA-256 integrity metadata and 25 MiB per-file limit
+- [x] Daily artifact retention worker with bounded 7–3650 day policy and safe file/metadata cleanup
 - [ ] Download management, full action replay and artifact retention
 
 ## P3 — Authentication orchestration (planned)
