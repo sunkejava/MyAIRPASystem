@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using MyAIRPASystem.Api.Data;
 using MyAIRPASystem.Api.Services;
@@ -10,15 +12,17 @@ public static class AgentEndpoints
     public static IEndpointRouteBuilder MapAgentEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var api = endpoints.MapGroup("/api/v1").RequireAuthorization();
+
         api.MapPost("/agent/plan", async (AgentPlanRequest request, ClaimsPrincipal principal, AppDbContext db,
-            IAgentModelProvider provider, CancellationToken ct) =>
+            IAgentModelProvider provider, IConfiguration configuration, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Instruction) || request.Instruction.Length > 4000)
                 return Results.BadRequest(new { message = "任务描述必填且不能超过 4000 字" });
-            if (!provider.IsConfigured) return Results.Problem(
-                title: "Agent provider is not configured",
-                detail: "请配置 Agent:BaseUrl；本地模型可使用 OpenAI-compatible API。",
-                statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (!provider.IsConfigured)
+                return Results.Problem(title: "Agent provider is not configured",
+                    detail: "请配置 Agent:BaseUrl；本地模型可使用 OpenAI-compatible API。",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+
             var tenantId = principal.GetTenantId();
             if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId && x.TenantId == tenantId, ct))
                 return Results.NotFound(new { message = "企业不存在" });
@@ -33,7 +37,7 @@ public static class AgentEndpoints
                 请只返回 JSON 对象，字段为：
                 goal: string,
                 processName: string|null (仅 Windows UIA 计划需要，必须是已配置白名单中的进程名),
-                actions: array of { action: "observe"|"navigate"|"fill"|"click"|"submit"|"screenshot", target: string, value: string|null, risk: "low"|"medium"|"high" },
+                actions: array of { action: "observe"|"navigate"|"fill"|"click"|"submit"|"screenshot"|"human", target: string, value: string|null, risk: "low"|"medium"|"high" },
                 expectedOutcome: string,
                 requiresHumanApproval: boolean,
                 humanCheckpoints: string[],
@@ -48,22 +52,117 @@ public static class AgentEndpoints
                     new AgentMessage("system", systemPrompt),
                     new AgentMessage("user", $"企业 ID：{request.CompanyId}\n系统 ID：{request.SystemId?.ToString() ?? "未指定"}\n任务：{request.Instruction}")
                 ], 0.1, 1800), ct);
+
+                var allowedProcesses = configuration.GetSection("Desktop:AllowedProcessNames").Get<string[]>() ?? [];
+                if (!AgentPlanValidator.TryNormalize(result.Content, allowedProcesses, out var normalizedPlan, out var requiresHumanApproval, out var validationError))
+                    return Results.Problem(title: "Agent returned an invalid plan", detail: validationError, statusCode: StatusCodes.Status502BadGateway);
+
+                var plan = new AgentPlan
+                {
+                    TenantId = tenantId,
+                    CompanyId = request.CompanyId,
+                    SystemId = request.SystemId,
+                    CreatedByUserId = principal.GetUserId(),
+                    Provider = result.Provider,
+                    Model = result.Model,
+                    InstructionSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Instruction))),
+                    PlanJson = normalizedPlan,
+                    Status = "Draft",
+                    CreatedAt = DateTime.UtcNow,
+                    ExpiresAt = DateTime.UtcNow.AddHours(24)
+                };
+                db.AgentPlans.Add(plan);
                 db.AuditEvents.Add(new AuditEvent
                 {
                     TenantId = tenantId,
                     ActorUserId = principal.GetUserId(),
                     Action = "agent.plan.created",
                     ResourceType = "AgentPlan",
-                    ResourceId = Guid.NewGuid().ToString()
+                    ResourceId = plan.Id.ToString()
                 });
                 await db.SaveChangesAsync(ct);
-                return Results.Ok(new { result.Provider, result.Model, plan = result.Content, executionStarted = false });
+                return Results.Created($"/api/v1/agent/plans/{plan.Id}", new
+                {
+                    plan.Id, plan.Provider, plan.Model, plan.Status, plan.ExpiresAt,
+                    plan = plan.PlanJson, requiresHumanApproval, executionStarted = false
+                });
             }
             catch (HttpRequestException)
             {
                 return Results.Problem(title: "Agent provider unavailable", statusCode: StatusCodes.Status502BadGateway);
             }
         }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+
+        api.MapGet("/agent/plans", async (ClaimsPrincipal principal, AppDbContext db, Guid? companyId, CancellationToken ct) =>
+        {
+            var tenantId = principal.GetTenantId();
+            var query = db.AgentPlans.AsNoTracking().Where(x => x.TenantId == tenantId);
+            if (companyId.HasValue) query = query.Where(x => x.CompanyId == companyId.Value);
+            var plans = await query.OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.Id, x.CompanyId, x.SystemId, x.Provider, x.Model, x.Status, x.CreatedAt, x.ExpiresAt, x.UsedAt })
+                .Take(100).ToListAsync(ct);
+            return Results.Ok(plans);
+        }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+
+        api.MapGet("/agent/plans/{planId:guid}", async (Guid planId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+        {
+            var plan = await db.AgentPlans.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Id == planId && x.TenantId == principal.GetTenantId(), ct);
+            return plan is null ? Results.NotFound() : Results.Ok(plan);
+        }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+
+        api.MapPost("/agent/plans/{planId:guid}/tasks", async (Guid planId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+        {
+            var tenantId = principal.GetTenantId();
+            var userId = principal.GetUserId();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var plan = await db.AgentPlans.SingleOrDefaultAsync(x => x.Id == planId && x.TenantId == tenantId, ct);
+            if (plan is null) return Results.NotFound();
+            if (plan.ExpiresAt <= DateTime.UtcNow) return Results.Conflict(new { message = "Agent plan has expired." });
+            if (plan.Status != "Draft") return Results.Conflict(new { message = "Agent plan has already been converted to a task." });
+            if (!await db.Companies.AnyAsync(x => x.Id == plan.CompanyId && x.TenantId == tenantId, ct))
+                return Results.Conflict(new { message = "Plan company is no longer available." });
+            if (plan.SystemId.HasValue && !await db.Systems.AnyAsync(x =>
+                x.Id == plan.SystemId && x.CompanyId == plan.CompanyId && x.Company!.TenantId == tenantId && x.Enabled, ct))
+                return Results.Conflict(new { message = "Plan system is no longer available." });
+
+            var task = new AutomationTask
+            {
+                TenantId = tenantId,
+                CreatedByUserId = userId,
+                CompanyId = plan.CompanyId,
+                SystemId = plan.SystemId,
+                AgentPlanId = plan.Id,
+                Instruction = plan.PlanJson,
+                InputMode = "AgentPlan",
+                RequiresApproval = true,
+                Status = "AwaitingApproval",
+                TraceId = Guid.NewGuid().ToString("N")
+            };
+            db.AutomationTasks.Add(task);
+            db.TaskApprovals.Add(new TaskApproval
+            {
+                TenantId = tenantId,
+                TaskId = task.Id,
+                RequestedByUserId = userId,
+                Status = "Pending",
+                Reason = "Agent-generated plan requires explicit human review before execution."
+            });
+            plan.Status = "TaskCreated";
+            plan.UsedAt = DateTime.UtcNow;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = "agent.plan.converted_to_task",
+                ResourceType = "AgentPlan",
+                ResourceId = plan.Id.ToString()
+            });
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.Created($"/api/v1/tasks/{task.Id}", new { task.Id, task.Status, task.RequiresApproval, task.AgentPlanId });
+        }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+
         return endpoints;
     }
 }
