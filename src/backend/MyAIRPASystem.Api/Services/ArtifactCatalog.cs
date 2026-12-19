@@ -61,6 +61,31 @@ public static class ArtifactCatalog
         }
     }
 
+    public static async Task<int> DeleteExpiredAsync(
+        AppDbContext db,
+        string artifactRoot,
+        DateTime olderThanUtc,
+        CancellationToken cancellationToken)
+    {
+        var expired = await db.AutomationArtifacts
+            .Where(x => x.CreatedAt < olderThanUtc)
+            .OrderBy(x => x.CreatedAt)
+            .Take(200)
+            .ToListAsync(cancellationToken);
+        foreach (var artifact in expired)
+        {
+            if (TryResolvePath(artifactRoot, artifact, out var path))
+            {
+                try { File.Delete(path); }
+                catch (IOException) { continue; }
+                catch (UnauthorizedAccessException) { continue; }
+            }
+            db.AutomationArtifacts.Remove(artifact);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return expired.Count(x => db.Entry(x).State == EntityState.Detached);
+    }
+
     public static bool TryResolvePath(string artifactRoot, AutomationArtifact artifact, out string path) =>
         TryBuildPath(artifactRoot, artifact.TenantId, artifact.TaskId, artifact.StorageKey, out path);
 
