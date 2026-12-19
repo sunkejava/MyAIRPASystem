@@ -32,6 +32,8 @@ builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 builder.Services.AddScoped<IRevokedAccessTokenService, RevokedAccessTokenService>();
 builder.Services.AddSingleton<ISecretVaultProvider, EnvironmentSecretVaultProvider>();
 builder.Services.AddSingleton<ISecretVaultProvider, MountedFileSecretVaultProvider>();
+builder.Services.AddHttpClient("hashicorp-vault", client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<ISecretVaultProvider, HashicorpVaultSecretProvider>();
 builder.Services.AddSingleton<ISecretVaultProviderRegistry, SecretVaultProviderRegistry>();
 builder.Services.AddScoped<ICredentialResolver, CredentialResolver>();
 builder.Services.AddHttpClient<OpenAiCompatibleAgentProvider>();
