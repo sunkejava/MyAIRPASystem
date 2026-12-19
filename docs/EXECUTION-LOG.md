@@ -6,7 +6,9 @@ Branch: main
 
 ## Latest repository state
 
-- Latest code checkpoint: persisted AgentPlan and approval-gated task creation (commit 1083734fb502ccb81e7ae88098082f52f8fc0210; schema commit db0e8670d93b3a5bf17c5e8b7dfd965418dc8d98)
+- Latest code checkpoint: tenant admin/audit UI, session management UI, and safe human-authentication handoff actions (code checkpoint 5d5dfe1feefe6388ce00c927dc08e644542ccae3; later roadmap/log updates are documentation-only).
+- Verified delivery: CI Run #453 on commit 397dd8047e3dae9b7a77d0ca0be603b4addbeda6 completed all five jobs successfully (Linux backend build + 53 tests, Windows build/regression tests, frontend build, containers and SQLite backup tool). The new running-adapter cancellation integration test passed; it verified cooperative cancellation and final `Cancelled` state.
+- P1 session inventory/revocation API and cross-session/tenant integration tests passed full CI Run #445 (commit 9695d1c5b4bd1ef7dc32402aa8783e0c1d4f7989). The frontend session inventory, user/audit views and human-handoff controls were added after Run #453 and still require a full green CI run.
 - Last known green baseline before this work: commit 2724a1a55685e13113eb6c52878b1f5d81c74a7f, CI run #247 (30 backend tests, Linux/Windows builds, frontend build, Docker/Compose checks and SQLite backup tests).
 - CI for subsequent changes: runs #253, #263 and #272/#276 failed before reaching current main because their checked-out commits contained a malformed SQLite schema-upgrade table list and/or unescaped raw-SQL JSON braces. The source fixes are now committed as c70ce0de628337e491cfb09f43f306ddce6af1ec, 3921358d3c0a3ca075fcf1e1de39c28206cb2fca and 06f31e2b7594d2c6315f3d4503424090d142a624. CI run #319 (commit c6c053255e4e12abf40e17921e9c50ba4078715c) completed: frontend, containers and SQLite backup jobs passed; backend and Windows each failed the same integration test because task cancellation was registered twice. The duplicate Program.cs route has been removed and the existing WorkflowEndpoints route now supports cooperative running-task cancellation, transactionally writes audit/checkpoint state and cancels pending challenges/approvals. A new full CI run is required for the current main; do not claim green until all jobs complete. The latest main now also includes immediate Access JWT revocation by jti (96a92cf84d960f04b4eeab1f54c8c64a6360066a, 37a24f4384c2f8af99f72a29a36dd9809aabc35c, ad4e64505986b5932e7a484d2e2fdc25b0c75038). Do not treat current changes as CI-verified until a run checks out a commit at or after 739787ee07d050891b0369b973b685d560347084.
 
@@ -33,7 +35,8 @@ Branch: main
 - Worker polls cancellation state and passes a task-scoped CancellationToken to adapters.
 - Worker renews the five-minute lease every 30 seconds during long-running execution; a per-claim LeaseId fences stale workers from renewing or finalizing work owned by a newer worker.
 - Worker rechecks cancellation at the adapter-completion boundary.
-- Remaining: integration test of a genuinely running cancellable adapter, multi-process lease contention tests, full Observe/Plan/Act/Verify checkpoint recovery and deterministic replay.
+- Verified: integration test of a genuinely running cancellable adapter passed CI Run #453 on Linux and Windows.
+- Remaining: multi-process lease contention tests, full Observe/Plan/Act/Verify checkpoint recovery and deterministic replay.
 
 ### P5 — Adapter configuration
 - Tenant/company/system scoped JSON configuration, secret-key rejection and ownership validation for credential-reference IDs.
