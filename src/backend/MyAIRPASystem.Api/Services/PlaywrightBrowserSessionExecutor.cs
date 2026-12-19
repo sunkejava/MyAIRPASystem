@@ -119,7 +119,11 @@ public sealed class PlaywrightBrowserSessionExecutor : IBrowserSessionExecutor, 
     private async Task<BrowserSession> GetSessionAsync(Guid tenantId, Guid taskId, CancellationToken ct)
     {
         var key = (tenantId, taskId);
-        if (_sessions.TryGetValue(key, out var existing)) return existing;
+        if (_sessions.TryGetValue(key, out var existing))
+        {
+            if (_browser?.IsConnected == true) return existing;
+            await CloseAsync(tenantId, taskId, ct);
+        }
         var browser = await GetBrowserAsync(ct);
         var context = await browser.NewContextAsync(new BrowserNewContextOptions { AcceptDownloads = true, Locale = "zh-CN" });
         await context.RouteAsync("**/*", async route =>
