@@ -9,7 +9,7 @@ public static class WorkflowEndpoints
     private static readonly HashSet<string> ChallengeTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "SmsOtp", "EmailOtp", "ImageCaptcha", "SliderChallenge", "QrCode", "Totp",
-        "ClientCertificate", "UsbKey", "SmartCard", "ManualHandoff"
+        "ClientCertificate", "UsbKey", "SmartCard", "UKey", "CA", "ManualHandoff"
     };
 
     public static IEndpointRouteBuilder MapWorkflowEndpoints(this IEndpointRouteBuilder endpoints)
