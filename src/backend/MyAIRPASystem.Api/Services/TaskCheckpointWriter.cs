@@ -27,7 +27,8 @@ public static class TaskCheckpointWriter
 
         // Save task/audit changes and append the checkpoint in one transaction. The INSERT..SELECT
         // serializes sequence allocation across API/Worker writers under SQLite's write lock.
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var ownsTransaction = db.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         await db.SaveChangesAsync(cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "AutomationTaskCheckpoints"
@@ -37,6 +38,6 @@ public static class TaskCheckpointWriter
             FROM "AutomationTaskCheckpoints"
             WHERE "TaskId" = {task.Id} AND "TenantId" = {task.TenantId}
             """, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 }
