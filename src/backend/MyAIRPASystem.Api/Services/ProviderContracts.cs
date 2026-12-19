@@ -37,6 +37,18 @@ public interface IAuthenticationChallengeProvider
 }
 
 
+
+public sealed record DesktopObservation(string ProcessName, string WindowTitle, string TextSummary);
+public sealed record DesktopAction(string Action, string ProcessName, string Target, string? Value = null, bool Approved = false);
+public sealed record DesktopActionResult(bool Succeeded, string? ErrorCode = null);
+public interface IWindowsDesktopExecutor
+{
+    Task<DesktopObservation> ObserveAsync(Guid tenantId, Guid taskId, string processName, CancellationToken cancellationToken);
+    Task<DesktopActionResult> ActAsync(Guid tenantId, Guid taskId, DesktopAction action, CancellationToken cancellationToken);
+    Task<bool> VerifyAsync(Guid tenantId, Guid taskId, string processName, string expectedOutcome, CancellationToken cancellationToken);
+    Task CloseAsync(Guid tenantId, Guid taskId, CancellationToken cancellationToken);
+}
+
 public sealed record SmartCardCertificateSummary(string Thumbprint, string Subject, DateTime NotBeforeUtc, DateTime NotAfterUtc);
 public interface ISmartCardCertificateProvider
 {
