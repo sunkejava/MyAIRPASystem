@@ -147,6 +147,7 @@ public sealed class AutomationWorker(
 
     private async Task MonitorCancellationAsync(Guid taskId, Guid tenantId, CancellationTokenSource executionCts, CancellationToken monitorToken)
     {
+        var lastHeartbeat = DateTime.UtcNow;
         while (!monitorToken.IsCancellationRequested)
         {
             try
@@ -160,11 +161,25 @@ public sealed class AutomationWorker(
                     executionCts.Cancel();
                     return;
                 }
+
+                if (DateTime.UtcNow - lastHeartbeat >= TimeSpan.FromSeconds(30))
+                {
+                    var now = DateTime.UtcNow;
+                    var renewed = await db.AutomationTasks
+                        .Where(x => x.Id == taskId && x.TenantId == tenantId && x.Status == "Running")
+                        .ExecuteUpdateAsync(update => update.SetProperty(x => x.LeaseExpiresAt, now.AddMinutes(5)), monitorToken);
+                    if (renewed == 0)
+                    {
+                        executionCts.Cancel();
+                        return;
+                    }
+                    lastHeartbeat = now;
+                }
             }
             catch (OperationCanceledException) when (monitorToken.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not poll cancellation state for task {TaskId}", taskId);
+                logger.LogWarning(ex, "Could not poll cancellation state or renew lease for task {TaskId}", taskId);
             }
             await Task.Delay(TimeSpan.FromSeconds(1), monitorToken);
         }
