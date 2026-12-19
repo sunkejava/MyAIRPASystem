@@ -113,6 +113,42 @@ public static class WorkflowEndpoints
             return Results.Created($"/api/v1/approvals/{approval.Id}", approval);
         }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 
+        api.MapPost("/tasks/{taskId:guid}/cancel", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+        {
+            var tenantId = principal.GetTenantId();
+            var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, ct);
+            if (task is null) return Results.NotFound();
+            if (task.Status is "Running") return Results.Conflict(new { message = "任务正在执行；当前执行器尚未接入协作式取消，不能假报已取消" });
+            if (task.Status is "Succeeded" or "Failed" or "Cancelled") return Results.Conflict(new { message = "任务已处于终态" });
+            task.Status = "Cancelled";
+            task.CompletedAt = DateTime.UtcNow;
+            task.LeaseExpiresAt = null;
+            var pendingApprovals = await db.TaskApprovals.Where(x => x.TaskId == taskId && x.TenantId == tenantId && x.Status == "Pending")
+                .ToListAsync(ct);
+            foreach (var approval in pendingApprovals) { approval.Status = "Cancelled"; approval.DecidedAt = DateTime.UtcNow; }
+            db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.cancelled", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(task);
+        }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+
+        api.MapPost("/tasks/{taskId:guid}/retry", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+        {
+            var tenantId = principal.GetTenantId();
+            var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, ct);
+            if (task is null) return Results.NotFound();
+            if (task.Status != "Failed") return Results.Conflict(new { message = "只有失败任务可以手动重试" });
+            task.Status = task.SystemId.HasValue ? "Queued" : "WaitingForConfiguration";
+            task.AttemptCount = 0;
+            task.NextAttemptAt = null;
+            task.LeaseExpiresAt = null;
+            task.StartedAt = null;
+            task.CompletedAt = null;
+            task.LastError = null;
+            db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.retried", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
+            await db.SaveChangesAsync(ct);
+            return Results.Accepted($"/api/v1/tasks/{task.Id}", task);
+        }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+
         api.MapGet("/approvals", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
             Results.Ok(await db.TaskApprovals.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId())
                 .OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct)));
