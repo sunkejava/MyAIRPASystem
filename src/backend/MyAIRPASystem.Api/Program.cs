@@ -321,6 +321,7 @@ api.MapPost("/tasks/{taskId:guid}/cancel", async (Guid taskId, ClaimsPrincipal p
         task.Status = "Cancelled";
         task.CompletedAt = DateTime.UtcNow;
         task.LeaseExpiresAt = null;
+        task.LeaseId = null;
         task.CancelRequestedAt = DateTime.UtcNow;
     }
     await TaskCheckpointWriter.AppendAsync(db, task, task.Status == "Cancelled" ? "CancelledBeforeExecution" : "CancellationRequested", task.Status, null, ct);
