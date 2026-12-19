@@ -69,3 +69,12 @@ Branch: main
 - Commits: `cd9a1364c9345037b689045eaf46267122129458` (API), `9ab14ecbdc4be64051bef5c0b5b34c9528e261f2` (test), `9934d7e735b260560f118fc83e380fc6ab449e2e` (deterministic test selection).
 - Previous verified CI: run #438 on `be0e48cd35ae15884a8f7f0739436c591d794391`, all 5 jobs successful (backend, Windows, frontend, containers, SQLite backup). The current session-management commits still require a fresh CI run.
 - Next: observe the current commit's CI; fix any failure. Then add a running-adapter cancellation integration test and multi-worker lease contention tests before continuing P1/P2.
+
+
+## 2026-12-19 — Running task cancellation integration coverage
+
+- Added a test-only blocking adapter registered only in the integration-test host.
+- New integration test waits until the BackgroundService has claimed and started a real task, invokes the tenant-authenticated cancellation API, and verifies that the adapter observes CancellationToken cancellation and the persisted task reaches Cancelled.
+- Commit: `899c8cd913b1a9c2a3c294903cd412366aba516b`.
+- CI run #445 was queued for the session-management changes; this new cancellation test commit requires its own CI run. Do not mark the roadmap item complete until Linux and Windows test jobs pass.
+- Next: validate CI, then add concurrent lease contention coverage using independent service scopes/DbContexts and a shared SQLite database.
