@@ -52,7 +52,7 @@ async function generatePlan(){
  planning.value=true;error.value=''
  try{
   const result=await apiCall('/api/v1/agent/plan',{method:'POST',body:JSON.stringify({companyId:companyId.value,systemId:systemId.value||null,instruction:instruction.value})})
-  const planText=String(result.plan||"").trim().replace(/^```(?:json)?\\s*/i,"").replace(/\\s*```$/,"")
+  const planText=String(result.plan||"").trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"")
   instruction.value=planText
   try{
    const plan=JSON.parse(planText)
