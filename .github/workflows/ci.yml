@@ -40,5 +40,7 @@ jobs:
         run: docker build -f src/backend/MyAIRPASystem.Api/Dockerfile -t myairpa-backend:ci .
       - name: Build frontend image
         run: docker build -f src/frontend/Dockerfile -t myairpa-frontend:ci .
+      - name: Validate nginx configuration in built image
+        run: docker run --rm myairpa-frontend:ci nginx -t
       - name: Validate Compose configuration
         run: JWT_SIGNING_KEY=ci-only-test-secret-that-is-at-least-32-bytes docker compose config --quiet
