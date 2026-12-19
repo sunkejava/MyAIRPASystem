@@ -40,6 +40,8 @@ public sealed class SqliteSchemaUpgradeTests
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('Systems') WHERE name='ConfigurationJson'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='CreatedByUserId'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='LeaseId'"));
+        Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='AgentPlanId'"));
+        Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='AgentPlans'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='CancelRequestedAt'"));
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('AutomationTasks') WHERE name='LeaseId'"));
         Assert.Equal("{}", await ScalarAsync(connection, "SELECT \"ConfigurationJson\" FROM \"Systems\" WHERE \"Id\"='system-legacy'"));
