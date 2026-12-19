@@ -346,18 +346,6 @@ api.MapPost("/tasks/{taskId:guid}/configure", async (Guid taskId, ConfigureTaskR
     await db.SaveChangesAsync(ct);
     return Results.Ok(task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
-api.MapGet("/tasks/{taskId:guid}/checkpoints", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
-{
-    var tenantId = principal.GetTenantId();
-    if (!await db.AutomationTasks.AnyAsync(x => x.Id == taskId && x.TenantId == tenantId, ct))
-        return Results.NotFound();
-    var checkpoints = await db.TaskCheckpoints.AsNoTracking()
-        .Where(x => x.TaskId == taskId && x.TenantId == tenantId)
-        .OrderBy(x => x.Sequence)
-        .Select(x => new { x.Sequence, x.Stage, x.Status, x.PayloadSha256, x.CreatedAt })
-        .ToListAsync(ct);
-    return Results.Ok(checkpoints);
-});
 api.MapGet("/tasks", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
     Results.Ok(await db.AutomationTasks.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId()).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct)));
 api.MapPost("/tasks", async (CreateTaskApiRequest request, ClaimsPrincipal principal, AppDbContext db, ITaskDispatcher dispatcher, CancellationToken ct) =>
