@@ -32,10 +32,12 @@ public static class AgentEndpoints
                 不要索取或输出密码、OTP、PIN、私钥、证书内容或访问令牌。
                 请只返回 JSON 对象，字段为：
                 goal: string,
-                steps: array of { id: string, description: string, actionType: "observe"|"navigate"|"query"|"fill"|"download"|"submit"|"human"|"verify", risk: "low"|"medium"|"high" },
+                actions: array of { action: "observe"|"navigate"|"fill"|"click"|"submit"|"screenshot", target: string, value: string|null, risk: "low"|"medium"|"high" },
+                expectedOutcome: string,
                 requiresHumanApproval: boolean,
                 humanCheckpoints: string[],
                 assumptions: string[]。
+                target 只能填写经过确认的页面 URL 或 CSS 选择器；不得生成密码、OTP、PIN、私钥、证书内容或验证码值。
                 任何申报提交、付款、删除、批量修改、不可逆操作必须标记 high 并 requiresHumanApproval=true。
                 如果信息不足或涉及验证码、扫码、UKey/CA，请将对应步骤标记为 human。
                 """;
