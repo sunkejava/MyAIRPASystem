@@ -72,7 +72,7 @@ npm run dev
 
 - Worker 使用数据库条件更新领取任务，具有 5 分钟执行租约。
 - 异常重试采用指数退避，默认最多 3 次；Worker 崩溃后通过过期租约恢复任务。
-- 失败任务可由有权限的用户手动重试；Queued、WaitingForConfiguration、AwaitingApproval、WaitingForHuman 状态可取消。运行中的协作式取消仍在建设。
+- 失败任务可由有权限的用户手动重试；Queued、WaitingForConfiguration、AwaitingApproval、WaitingForHuman 状态可直接取消。运行中的任务使用持久化取消请求，由 Worker 轮询并传递 CancellationToken 给适配器；双 Worker 集成测试验证同一任务只会被一个执行器领取。
 - 默认不注册真实企业系统执行器。只有显式启用 Automation:EnableDryRun 才会注册无外部副作用的 dry-run 适配器。
 
 ## CI 与测试
