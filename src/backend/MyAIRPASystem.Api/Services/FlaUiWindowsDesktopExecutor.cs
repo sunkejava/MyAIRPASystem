@@ -40,6 +40,8 @@ public sealed class FlaUiWindowsDesktopExecutor : IWindowsDesktopExecutor, IDisp
     {
         cancellationToken.ThrowIfCancellationRequested();
         var session = GetSession(tenantId, taskId, action.ProcessName);
+        if (action.Action.Equals("observe", StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult(new DesktopActionResult(true));
         var element = FindElement(session.Window, action.Target);
         if (element is null) return Task.FromResult(new DesktopActionResult(false, "ElementNotFound"));
         var metadata = $"{element.Name} {element.AutomationId} {element.ControlType}";
