@@ -242,3 +242,8 @@ Worker 会从适配器结果中的受控证据引用登记截图等产物元数�
 ## Agent 模型主备路由
 
 可配置主模型 `Agent:BaseUrl` / `Agent:Model`，以及备用模型 `Agent:Fallback:BaseUrl` / `Agent:Fallback:Model`。`Agent:ProviderOrder` 控制尝试顺序；网络错误、超时和无效响应会触发 30 秒 provider 冷却并切换到下一个已配置提供方。`GET /api/v1/agent/providers`（Owner/Admin/Operator）返回配置状态与冷却状态，不暴露 URL、API Key 或其他秘密。当前健康状态是配置/失败冷却状态，主动模型健康探测和预热仍未完成。
+
+
+## Refresh Token 会话管理
+
+已登录用户可调用 `GET /api/v1/auth/sessions` 查看自己的 Refresh Token 会话族（仅返回创建/轮换时间、过期时间、最近 IP 和有效状态，不返回 Token 或哈希）；调用 `POST /api/v1/auth/sessions/{familyId}/revoke` 可撤销指定设备会话族。撤销操作仅作用于当前用户，且写入审计事件。该接口撤销 Refresh Token；该会话已经签发的 Access JWT 仍受其自身过期时间和单独的 jti 撤销机制约束。
