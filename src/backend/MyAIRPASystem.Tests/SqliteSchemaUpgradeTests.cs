@@ -55,6 +55,49 @@ public sealed class SqliteSchemaUpgradeTests
         Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM \"SchemaMigrations\" WHERE \"Version\"=1"));
     }
 
+    [Fact]
+    public async Task DatabaseExecutionCheckpointSinkStoresOnlyPayloadHashAndEnforcesTenantScope()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        await SqliteSchemaUpgrade.ApplyAsync(db, CancellationToken.None);
+
+        var tenant = new Tenant { Name = "Checkpoint tenant", Code = "checkpoint-tenant" };
+        var company = new Company { TenantId = tenant.Id, Name = "Checkpoint company", Code = "checkpoint-company" };
+        var user = new AppUser
+        {
+            TenantId = tenant.Id, Email = "checkpoint@example.test", NormalizedEmail = "CHECKPOINT@EXAMPLE.TEST",
+            DisplayName = "Checkpoint owner", PasswordHash = "test-hash", Role = "Owner"
+        };
+        var system = new AutomationSystem
+        {
+            CompanyId = company.Id, Name = "Checkpoint system", Code = "checkpoint-system", AdapterKey = "playwright"
+        };
+        var task = new AutomationTask
+        {
+            TenantId = tenant.Id, CompanyId = company.Id, SystemId = system.Id, CreatedByUserId = user.Id,
+            Instruction = "{}", InputMode = "Text", Status = "Running"
+        };
+        db.AddRange(tenant, company, user, system, task);
+        await db.SaveChangesAsync();
+
+        const string sensitivePayload = "employee-id=123456789;amount=9876.54";
+        var sink = new DatabaseExecutionCheckpointSink(db);
+        await sink.AppendAsync(tenant.Id, task.Id, "BrowserActionCompleted", "Succeeded", sensitivePayload, CancellationToken.None);
+
+        var checkpoint = await db.AutomationTaskCheckpoints.SingleAsync();
+        var expectedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(sensitivePayload)));
+        Assert.Equal(expectedHash, checkpoint.PayloadSha256);
+        Assert.NotEqual(sensitivePayload, checkpoint.PayloadSha256);
+
+        await sink.AppendAsync(Guid.NewGuid(), task.Id, "CrossTenantAttempt", "Succeeded", sensitivePayload, CancellationToken.None);
+        Assert.Single(await db.AutomationTaskCheckpoints.ToListAsync());
+    }
+
     private static async Task<string> ScalarAsync(SqliteConnection connection, string sql)
     {
         await using var command = connection.CreateCommand();
