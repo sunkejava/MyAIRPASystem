@@ -40,3 +40,9 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 - IAuthenticationChallengeProvider：短信、邮件、扫码、UKey/CA 等挑战处理器扩展点。
 - IBrowserSessionExecutor：Observe / Act / Verify 浏览器执行器扩展点。
 这些接口是扩展契约，不代表供应商已连接或真实执行器已实现。
+
+## Agent 规划 API
+- OpenAiCompatibleAgentProvider 支持标准 /v1/chat/completions 兼容服务，可连接本地 llama.cpp 等服务。
+- Agent:BaseUrl 只允许 HTTPS 或本机回环 HTTP；API Key 通过环境变量 Agent__ApiKey 注入。
+- POST /api/v1/agent/plan 只生成结构化计划，不调用工具、不登录系统、不提交数据；模型输出始终是不可信计划，执行前仍需策略校验和审批。
+- 模型请求仅包含用户任务描述、企业/系统标识，不包含密码、OTP、PIN、私钥或 Vault 凭据内容。
