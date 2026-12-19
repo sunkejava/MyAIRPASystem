@@ -109,7 +109,27 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
                 return;
             }
 
-            var sessionId = context.Principal?.FindFirstValue("sid");
+            var principal = context.Principal!;
+            if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
+                !Guid.TryParse(principal.FindFirstValue("tenant_id"), out var tenantId))
+            {
+                context.Fail("Access token is missing its user or tenant identity.");
+                return;
+            }
+            var tokenRole = principal.FindFirstValue(ClaimTypes.Role);
+            var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+            var currentUser = await db.Users.AsNoTracking()
+                .Where(x => x.Id == userId && x.TenantId == tenantId)
+                .Select(x => new { x.Enabled, x.Role })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (currentUser is null || !currentUser.Enabled ||
+                !string.Equals(currentUser.Role, tokenRole, StringComparison.Ordinal))
+            {
+                context.Fail("User account is disabled or its access role has changed.");
+                return;
+            }
+
+            var sessionId = principal.FindFirstValue("sid");
             if (!string.IsNullOrWhiteSpace(sessionId))
             {
                 if (!Guid.TryParse(sessionId, out var familyId))
@@ -117,7 +137,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
                     context.Fail("Access token contains an invalid session identifier.");
                     return;
                 }
-                var userId = context.Principal!.GetUserId();
                 var sessions = context.HttpContext.RequestServices.GetRequiredService<IRefreshTokenService>();
                 if (await sessions.IsFamilyRevokedAsync(userId, familyId, cancellationToken))
                     context.Fail("Access token session has been revoked.");
