@@ -43,10 +43,15 @@ public sealed class PlaywrightAutomationAdapter(
                 Risk = item.TryGetProperty("risk", out var risk) ? risk.GetString() ?? "low" : "low"
             }).ToArray();
 
+            var planPayload = document.RootElement.GetRawText();
+            await RecordCheckpointAsync(context, "BrowserPlanValidated", "Started", planPayload, cancellationToken);
             if (!context.Approved && actions.Any(x =>
                 x.Action.Equals("submit", StringComparison.OrdinalIgnoreCase) ||
                 x.Risk.Equals("high", StringComparison.OrdinalIgnoreCase)))
+            {
+                await RecordCheckpointAsync(context, "BrowserPlanAwaitingApproval", "AwaitingApproval", planPayload, cancellationToken);
                 return new AutomationExecutionResult("AwaitingApproval", Error: "执行计划包含提交或高风险步骤，已暂停并创建审批请求。");
+            }
 
             var evidence = new List<string>();
             foreach (var action in actions)
@@ -60,26 +65,36 @@ public sealed class PlaywrightAutomationAdapter(
                     Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) &&
                     (baseUri.Scheme == Uri.UriSchemeHttp || baseUri.Scheme == Uri.UriSchemeHttps))
                     target = new Uri(baseUri, target).ToString();
+                var actionPayload = JsonSerializer.Serialize(new { action.Action, action.Target, action.Value });
+                await RecordCheckpointAsync(context, "BrowserActionStarted", "Started", actionPayload, cancellationToken);
                 var result = await browser.ActAsync(context.TenantId, context.TaskId,
                     new BrowserAction(action.Action, target, action.Value, context.Approved), cancellationToken);
                 if (!result.Succeeded)
                 {
                     if (result.ErrorCode == "ApprovalRequired")
+                    {
+                        await RecordCheckpointAsync(context, "BrowserActionAwaitingApproval", "AwaitingApproval", actionPayload, cancellationToken);
                         return new AutomationExecutionResult("AwaitingApproval", Error: "目标控件是提交按钮，需要人工审批后才能继续。");
+                    }
+                    await RecordCheckpointAsync(context, "BrowserActionFailed", "Failed", result.ErrorCode, cancellationToken);
                     logger.LogWarning("Playwright action failed. TaskId={TaskId}, ErrorCode={ErrorCode}", context.TaskId, result.ErrorCode);
                     return new AutomationExecutionResult("Failed",
                         System.Text.Json.JsonSerializer.Serialize(new { context.TraceId, evidence }),
                         $"浏览器动作失败：{result.ErrorCode}");
                 }
                 if (!string.IsNullOrWhiteSpace(result.EvidenceReference)) evidence.Add(result.EvidenceReference);
+                await RecordCheckpointAsync(context, "BrowserActionCompleted", "Succeeded", actionPayload, cancellationToken);
             }
 
             var expected = document.RootElement.TryGetProperty("expectedOutcome", out var expectedElement)
                 ? expectedElement.GetString()
                 : null;
             var observation = await browser.ObserveAsync(context.TenantId, context.TaskId, cancellationToken);
+            await RecordCheckpointAsync(context, "BrowserObserved", "Succeeded", JsonSerializer.Serialize(observation), cancellationToken);
             var verified = string.IsNullOrWhiteSpace(expected) ||
                            await browser.VerifyAsync(context.TenantId, context.TaskId, expected, cancellationToken);
+            await RecordCheckpointAsync(context, "BrowserVerification", verified ? "Succeeded" : "Failed",
+                JsonSerializer.Serialize(new { expectedOutcome = expected, verified }), cancellationToken);
             var resultJson = JsonSerializer.Serialize(new { context.TraceId, observation, evidence, verified });
             return new AutomationExecutionResult(verified ? "Succeeded" : "Failed", resultJson,
                 verified ? null : "执行后未能验证预期结果。");
@@ -91,4 +106,13 @@ public sealed class PlaywrightAutomationAdapter(
             await browser.CloseAsync(context.TenantId, context.TaskId, CancellationToken.None);
         }
     }
+
+    private static Task RecordCheckpointAsync(
+        AutomationExecutionContext context,
+        string stage,
+        string status,
+        string? payload,
+        CancellationToken cancellationToken) =>
+        context.CheckpointSink?.AppendAsync(context.TenantId, context.TaskId, stage, status, payload, cancellationToken)
+        ?? Task.CompletedTask;
 }
