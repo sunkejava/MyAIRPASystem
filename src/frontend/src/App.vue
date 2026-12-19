@@ -52,9 +52,10 @@ async function generatePlan(){
  planning.value=true;error.value=''
  try{
   const result=await apiCall('/api/v1/agent/plan',{method:'POST',body:JSON.stringify({companyId:companyId.value,systemId:systemId.value||null,instruction:instruction.value})})
-  instruction.value=result.plan
+  const planText=String(result.plan||"").trim().replace(/^```(?:json)?\\s*/i,"").replace(/\\s*```$/,"")
+  instruction.value=planText
   try{
-   const plan=JSON.parse(result.plan)
+   const plan=JSON.parse(planText)
    requiresApproval.value=!!plan.requiresHumanApproval||!!plan.actions?.some((x:any)=>x.risk==='high'||x.action==='submit')
   }catch{requiresApproval.value=true;error.value='模型返回的计划不是有效 JSON，已默认要求审批，请检查计划内容'}
  }catch(e){error.value=e instanceof Error?e.message:'AI 计划生成失败'}finally{planning.value=false}
