@@ -190,7 +190,7 @@ public sealed class HashicorpVaultSecretProvider(
             throw new InvalidOperationException("HashiCorp Vault address must be HTTPS (HTTP is allowed only for loopback development).");
 
         var token = ReadVaultToken();
-        var client = httpClientFactory.CreateClient("hashicorp-vault");
+        using var client = httpClientFactory.CreateClient("hashicorp-vault");
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(address, relativeUri));
         request.Headers.TryAddWithoutValidation("X-Vault-Token", token);
         var namespaceValue = configuration["Secrets:HashicorpVault:Namespace"];
