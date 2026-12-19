@@ -20,7 +20,8 @@
 - [x] Audit records for tenant/user, company, system, task, approval, authentication challenge and credential-reference mutations
 - [x] SQLite append-only triggers prevent audit event UPDATE/DELETE
 - [ ] Extend equivalent append-only enforcement to production database providers
-- [ ] Formal EF Core migrations and upgrade tests (current SQLite compatibility DDL is an interim bridge)
+- [x] Idempotent, transactional SQLite DDL upgrade and legacy schema regression test
+- [ ] Formal EF Core migration history and PostgreSQL/MySQL provider migrations
 - [x] Integration tests for tenant isolation, cross-tenant system creation, role enforcement, registration and login
 - [x] Login/register IP rate limiting
 - [ ] Production secret management, refresh-token rotation and token revocation
@@ -46,7 +47,8 @@
 - [x] Persisted auth challenge lifecycle with expiry, manual resolve and cancellation
 - [x] SMS/email/manual handoff provider contracts and persisted manual challenge lifecycle
 - [x] QR, image/slider, TOTP and manual challenge types supported by generic provider contract
-- [x] UKey, smart card and certificate adapter contract surface
+- [x] Windows CurrentUser certificate-store enumeration and approval-gated RSA challenge signing
+- [ ] Vendor CSP/KSP compatibility matrix, SM2/SM3 and certificate-chain validation
 - [x] Tenant-scoped credential reference metadata API (vault backend and secret resolution remain open)
 
 ## P4 — Voice and agent (planned)
@@ -62,7 +64,7 @@
 ## P5 — Enterprise integrations (planned)
 - [ ] Tenant-configurable enterprise system adapters (A/B/C)
 - [x] Tenant-scoped adapter configuration API, secret-field rejection and Vault credential-reference ownership checks; configuration is passed to adapter execution context
-- [ ] Provider credentials and per-company adapter configuration
+- [ ] Vault provider integration and secret resolution for credential references
 - [ ] Safe login, query, form submission and report download workflows
 
 ## P6 — Frontend and operations (in progress)
