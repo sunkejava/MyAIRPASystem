@@ -94,7 +94,7 @@ public sealed class AutomationWorker(
                     result = await adapter.ExecuteAsync(
                         new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction,
                             await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Approved", ct),
-                            system.ConfigurationJson, credentialResolver), executionCts.Token);
+                            system.ConfigurationJson, credentialResolver, new DatabaseExecutionCheckpointSink(db)), executionCts.Token);
                     executionCts.Token.ThrowIfCancellationRequested();
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && executionCts.IsCancellationRequested)
