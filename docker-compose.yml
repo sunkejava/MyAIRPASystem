@@ -1,0 +1,40 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: src/backend/MyAIRPASystem.Api/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: Data Source=/app/data/myairpa.db
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      Jwt__Issuer: MyAIRPASystem
+      Jwt__Audience: MyAIRPASystem.Client
+      Agent__BaseUrl: ${AGENT_BASE_URL:-}
+      Agent__Model: ${AGENT_MODEL:-qwen3.8-27b}
+      Agent__ApiKey: ${AGENT_API_KEY:-}
+      Speech__BaseUrl: ${SPEECH_BASE_URL:-}
+      Speech__ApiKey: ${SPEECH_API_KEY:-}
+      Speech__SttModel: ${SPEECH_STT_MODEL:-whisper-1}
+      Speech__TtsModel: ${SPEECH_TTS_MODEL:-tts-1}
+    volumes:
+      - myairpa-data:/app/data
+      - myairpa-artifacts:/app/artifacts
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: src/frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  myairpa-data:
+  myairpa-artifacts:
