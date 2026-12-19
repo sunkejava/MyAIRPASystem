@@ -21,10 +21,15 @@ public sealed class PlaywrightAutomationAdapter(
     public async Task<AutomationExecutionResult> ExecuteAsync(AutomationExecutionContext context, CancellationToken cancellationToken)
     {
         JsonDocument? document = null;
+        JsonDocument? configuration = null;
         try
         {
             try { document = JsonDocument.Parse(context.Instruction); }
             catch (JsonException) { return new AutomationExecutionResult("Failed", Error: "Playwright 适配器要求 Instruction 为 JSON 执行计划。"); }
+
+            try { configuration = JsonDocument.Parse(context.ConfigurationJson); }
+            catch (JsonException) { return new AutomationExecutionResult("Failed", Error: "企业系统配置不是有效 JSON。"); }
+            var baseUrl = configuration.RootElement.TryGetProperty("baseUrl", out var baseUrlElement) ? baseUrlElement.GetString() : null;
 
             if (!document.RootElement.TryGetProperty("actions", out var actionsElement) ||
                 actionsElement.ValueKind != JsonValueKind.Array || actionsElement.GetArrayLength() is 0 or > 30)
@@ -47,8 +52,13 @@ public sealed class PlaywrightAutomationAdapter(
             foreach (var action in actions)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var target = action.Target;
+                if (action.Action.Equals("navigate", StringComparison.OrdinalIgnoreCase) &&
+                    !Uri.TryCreate(target, UriKind.Absolute, out _) &&
+                    Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri))
+                    target = new Uri(baseUri, target).ToString();
                 var result = await browser.ActAsync(context.TenantId, context.TaskId,
-                    new BrowserAction(action.Action, action.Target, action.Value, context.Approved), cancellationToken);
+                    new BrowserAction(action.Action, target, action.Value, context.Approved), cancellationToken);
                 if (!result.Succeeded)
                 {
                     if (result.ErrorCode == "ApprovalRequired")
@@ -74,6 +84,7 @@ public sealed class PlaywrightAutomationAdapter(
         finally
         {
             document?.Dispose();
+            configuration?.Dispose();
             await browser.CloseAsync(context.TenantId, context.TaskId, CancellationToken.None);
         }
     }
