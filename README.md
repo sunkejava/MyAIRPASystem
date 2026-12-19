@@ -237,3 +237,8 @@ Worker 会从适配器结果中的受控证据引用登记截图等产物元数�
 ## Agent 计划持久化与审批
 
 `POST /api/v1/agent/plan` 会校验模型输出的结构化 JSON、动作风险、Windows 进程白名单和敏感字段，并将计划保存 24 小时。可通过 `GET /api/v1/agent/plans` 与 `GET /api/v1/agent/plans/{planId}` 查看。`POST /api/v1/agent/plans/{planId}/tasks` 将计划转换为 `AwaitingApproval` 任务并创建待审批记录；不会自动执行。必须由有权限的人员显式审批后，Worker 才能领取任务。
+
+
+## Agent 模型主备路由
+
+可配置主模型 `Agent:BaseUrl` / `Agent:Model`，以及备用模型 `Agent:Fallback:BaseUrl` / `Agent:Fallback:Model`。`Agent:ProviderOrder` 控制尝试顺序；网络错误、超时和无效响应会触发 30 秒 provider 冷却并切换到下一个已配置提供方。`GET /api/v1/agent/providers`（Owner/Admin/Operator）返回配置状态与冷却状态，不暴露 URL、API Key 或其他秘密。当前健康状态是配置/失败冷却状态，主动模型健康探测和预热仍未完成。
