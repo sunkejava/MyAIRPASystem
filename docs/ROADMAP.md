@@ -38,7 +38,7 @@
 - [x] Task lifecycle state fields, WaitingForConfiguration and lease metadata
 - [x] Metadata-only durable execution checkpoints with sequence, stage, status, payload SHA-256 digest and tenant-scoped history API
 - [x] Exponential retry, manual retry, queued-task cancellation, running-task cooperative cancellation polling and expired worker-lease recovery
-- [ ] Running-adapter cancellation integration test (committed; awaiting CI)
+- [x] Running-adapter cancellation integration test (CI Run #453 passed on Linux and Windows; adapter observed cancellation and task reached Cancelled)
 - [x] Adapter SDK contract, capability registry and adapter discovery API
 - [x] Explicit opt-in dry-run adapter (no external side effects)
 - [ ] Signed adapter manifest, versioning and isolation
@@ -81,6 +81,7 @@
 
 ## P6 — Frontend and operations (in progress)
 - [x] JWT login/register screen and tenant-scoped task workspace
+- [x] Authenticated session inventory and per-session-family revocation UI (list, status and revoke; access JWT expiry caveat displayed)
 - [x] Company listing/creation and task dispatch UI
 - [x] System/adapter management UI
 - [x] Approval and authentication challenge center; task retry/cancel/approval controls
