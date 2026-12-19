@@ -329,6 +329,29 @@ api.MapPost("/tasks/{taskId:guid}/cancel", async (Guid taskId, ClaimsPrincipal p
     await db.SaveChangesAsync(ct);
     return task.Status == "Cancelled" ? Results.Ok(task) : Results.Accepted($"/api/v1/tasks/{task.Id}", task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+api.MapGet("/tasks/{taskId:guid}/artifacts", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+{
+    var tenantId = principal.GetTenantId();
+    if (!await db.AutomationTasks.AnyAsync(x => x.Id == taskId && x.TenantId == tenantId, ct))
+        return Results.NotFound();
+    var artifacts = await db.AutomationArtifacts.AsNoTracking()
+        .Where(x => x.TaskId == taskId && x.TenantId == tenantId)
+        .OrderBy(x => x.CreatedAt)
+        .Select(x => new { x.Id, x.FileName, x.ContentType, x.SizeBytes, x.Sha256, x.CreatedAt })
+        .ToListAsync(ct);
+    return Results.Ok(artifacts);
+});
+api.MapGet("/tasks/{taskId:guid}/artifacts/{artifactId:guid}", async (Guid taskId, Guid artifactId, ClaimsPrincipal principal, AppDbContext db, IConfiguration configuration, CancellationToken ct) =>
+{
+    var tenantId = principal.GetTenantId();
+    var artifact = await db.AutomationArtifacts.AsNoTracking()
+        .SingleOrDefaultAsync(x => x.Id == artifactId && x.TaskId == taskId && x.TenantId == tenantId, ct);
+    if (artifact is null || !ArtifactCatalog.TryResolvePath(configuration["Browser:ArtifactsPath"] ?? "artifacts/browser", artifact, out var path))
+        return Results.NotFound();
+    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "artifact.downloaded", ResourceType = "AutomationArtifact", ResourceId = artifact.Id.ToString() });
+    await db.SaveChangesAsync(ct);
+    return Results.File(path, artifact.ContentType, artifact.FileName);
+}).RequireAuthorization();
 api.MapGet("/tasks/{taskId:guid}/checkpoints", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
 {
     var tenantId = principal.GetTenantId();
