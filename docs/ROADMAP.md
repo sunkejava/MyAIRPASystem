@@ -50,7 +50,7 @@
 - [x] Plan-only AI endpoint and approval-aware Playwright action loop
 - [ ] Full Observe / Plan / Act / Verify orchestration with durable checkpoints
 - [x] Playwright screenshot evidence and TraceId correlation
-- [x] Playwright per-action metadata-only checkpoints for plan validation, action start/completion, observation and verification (CI Run #496 passed; raw payloads are SHA-256 hashed; automatic resume/replay remains open)
+- [x] Playwright per-action metadata-only checkpoints for plan validation, action start/completion, observation and verification; database sink hashes payloads and enforces tenant scope (CI Run #499 passed all five jobs with 56/56 backend tests; automatic resume/replay remains open)
 - [x] Tenant/task-scoped artifact catalog and download API with path allowlist, SHA-256 integrity metadata and 25 MiB per-file limit
 - [x] Daily artifact retention worker with bounded 7–3650 day policy and safe file/metadata cleanup
 - [ ] Download management, full action replay and artifact retention
