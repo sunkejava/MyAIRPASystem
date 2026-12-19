@@ -271,6 +271,29 @@ api.MapPost("/tasks/{taskId:guid}/configure", async (Guid taskId, ConfigureTaskR
     await db.SaveChangesAsync(ct);
     return Results.Ok(task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
+api.MapPost("/tasks/{taskId:guid}/cancel", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+{
+    var tenantId = principal.GetTenantId();
+    var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, ct);
+    if (task is null) return Results.NotFound();
+    if (task.Status is "Succeeded" or "Failed" or "Cancelled")
+        return Results.Conflict(new { message = "任务已经结束，不能取消。" });
+    if (task.Status == "Running")
+    {
+        task.CancelRequestedAt ??= DateTime.UtcNow;
+        task.LastError = "已请求取消，正在等待执行器安全停止。";
+    }
+    else
+    {
+        task.Status = "Cancelled";
+        task.CompletedAt = DateTime.UtcNow;
+        task.LeaseExpiresAt = null;
+        task.CancelRequestedAt = DateTime.UtcNow;
+    }
+    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.cancel_requested", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
+    await db.SaveChangesAsync(ct);
+    return task.Status == "Cancelled" ? Results.Ok(task) : Results.Accepted($"/api/v1/tasks/{task.Id}", task);
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 api.MapGet("/tasks", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
     Results.Ok(await db.AutomationTasks.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId()).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct)));
 api.MapPost("/tasks", async (CreateTaskApiRequest request, ClaimsPrincipal principal, AppDbContext db, ITaskDispatcher dispatcher, CancellationToken ct) =>
