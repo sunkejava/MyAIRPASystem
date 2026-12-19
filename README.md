@@ -49,3 +49,36 @@ npm run dev
 
 ## 安全原则
 不绕过 MFA、验证码或 CA 安全控制。密码使用 PBKDF2 哈希；JWT 签名密钥必须通过环境变量或密钥管理服务注入。日志不得记录密码、验证码、私钥或完整令牌。租户 Owner/Admin 可在本租户内创建 Admin、Operator、Viewer 用户；登录和注册接口均启用 IP 速率限制。
+
+## 当前可用的工作流接口
+
+除认证接口外，以下接口均需要 Bearer Token，且只允许访问当前 Token 所属租户的数据：
+
+| 接口 | 用途 | 权限 |
+|---|---|---|
+| GET/POST /api/v1/auth-challenges | 查看/创建短信、扫码、验证码、UKey/CA 等人工接管挑战 | 登录 / Operator+ |
+| POST /api/v1/auth-challenges/{id}/resolve | 人工确认已完成外部认证；不接收 OTP、PIN 或密码 | Operator+ |
+| POST /api/v1/auth-challenges/{id}/cancel | 取消待处理认证挑战 | Operator+ |
+| POST /api/v1/tasks/{id}/approvals | 为任务申请人工审批 | Operator+ |
+| GET /api/v1/approvals | 查询当前租户审批记录 | 登录 |
+| POST /api/v1/approvals/{id}/decision | 批准/拒绝任务；申请人不能审批自己的申请 | Owner/Admin |
+| POST /api/v1/tasks/{id}/cancel | 取消尚未运行的任务 | Operator+ |
+| POST /api/v1/tasks/{id}/retry | 重置失败任务并重新入队 | Operator+ |
+| GET/POST /api/v1/credential-references | 管理外部 Vault 凭据引用元数据 | 查询登录 / 写入 Owner/Admin |
+
+认证挑战“人工确认”仅记录用户确认，不代表浏览器会话已经验证成功；执行器仍必须验证目标系统会话。凭据引用接口只保存 Vault URI/引用元数据，不负责创建 Vault，也不会保存或返回秘密值。
+
+## 自动化运行时状态
+
+- Worker 使用数据库条件更新领取任务，具有 5 分钟执行租约。
+- 异常重试采用指数退避，默认最多 3 次；Worker 崩溃后通过过期租约恢复任务。
+- 失败任务可由有权限的用户手动重试；Queued、WaitingForConfiguration、AwaitingApproval、WaitingForHuman 状态可取消。运行中的协作式取消仍在建设。
+- 默认不注册真实企业系统执行器。只有显式启用 Automation:EnableDryRun 才会注册无外部副作用的 dry-run 适配器。
+
+## CI 与测试
+
+    dotnet build src/backend/MyAIRPASystem.sln --configuration Release
+    dotnet test src/backend/MyAIRPASystem.sln --configuration Release
+    cd src/frontend && npm install && npm run build
+
+GitHub Actions 会执行后端构建、单元/集成测试和前端 TypeScript/Vite 构建。
