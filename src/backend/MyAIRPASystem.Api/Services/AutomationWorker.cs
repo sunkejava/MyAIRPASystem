@@ -75,7 +75,7 @@ public sealed class AutomationWorker(
                 task.LastError = result.Error;
                 task.LeaseExpiresAt = null;
                 if (task.Status == "Succeeded" || task.Status == "Failed") task.CompletedAt = DateTime.UtcNow;
-                if (task.Status is "WaitingForHuman" or "AwaitingApproval") task.StartedAt = null;
+                if (task.Status is "WaitingForHuman" or "AwaitingApproval") { task.StartedAt = null; task.AttemptCount = Math.Max(0, task.AttemptCount - 1); }
                 if (task.Status == "AwaitingApproval" && !await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Pending", ct))
                 {
                     db.TaskApprovals.Add(new TaskApproval
