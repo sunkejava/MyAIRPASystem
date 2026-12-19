@@ -6,10 +6,19 @@ public sealed class TaskDispatcher(AppDbContext db) : ITaskDispatcher
 {
     public async Task<AutomationTask> DispatchAsync(CreateTaskRequest request, CancellationToken ct)
     {
-        var task = new AutomationTask { TenantId = request.TenantId, CompanyId = request.CompanyId, SystemId = request.SystemId, Instruction = request.Instruction.Trim(), InputMode = request.InputMode ?? "Text" };
+        var task = new AutomationTask
+        {
+            TenantId = request.TenantId,
+            CreatedByUserId = request.CreatedByUserId,
+            RequiresApproval = request.RequiresApproval,
+            CompanyId = request.CompanyId,
+            SystemId = request.SystemId,
+            Instruction = request.Instruction.Trim(),
+            InputMode = request.InputMode ?? "Text",
+            Status = request.RequiresApproval ? "AwaitingApproval" : "Queued"
+        };
         db.AutomationTasks.Add(task);
         await db.SaveChangesAsync(ct);
-        // MVP: persist the request. A durable worker/agent planner will claim and execute queued tasks in the next milestone.
         return task;
     }
 }
