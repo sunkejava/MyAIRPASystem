@@ -67,7 +67,7 @@ public static class ArtifactCatalog
     {
         path = "";
         if (string.IsNullOrWhiteSpace(key) || Path.IsPathRooted(key) ||
-            key.Contains(':', StringComparison.Ordinal) ||
+            key.Contains(':') ||
             key.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(x => x is "." or ".."))
             return false;
 
