@@ -7,7 +7,7 @@ type Task={id:string;instruction:string;status:string;createdAt:string;traceId:s
 type System={id:string;name:string;adapterKey:string;enabled:boolean}
 type Approval={id:string;taskId:string;reason:string;status:string;createdAt:string}
 type Challenge={id:string;type:string;status:string;displayMessage:string;expiresAt:string;createdAt:string}
-const api=import.meta.env.VITE_API_BASE_URL||'http://localhost:5000'
+const api=import.meta.env.VITE_API_BASE_URL||''
 const token=ref(sessionStorage.getItem('myairpa_token')||'')
 const user=ref<User|null>(null),companies=ref<Company[]>([]),systems=ref<System[]>([]),tasks=ref<Task[]>([]),approvals=ref<Approval[]>([]),challenges=ref<Challenge[]>([])
 const email=ref(''),password=ref(''),tenantName=ref(''),displayName=ref(''),companyName=ref('')
