@@ -232,6 +232,65 @@ auth.MapPost("/refresh", async (RefreshRequest request, ITokenService tokens, IR
     return Results.Ok(tokens.Create(rotated.User, rotated.RefreshToken));
 }).RequireRateLimiting("auth-login");
 
+auth.MapGet("/sessions", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+{
+    var userId = principal.GetUserId();
+    var now = DateTime.UtcNow;
+    var records = await db.RefreshTokens.AsNoTracking()
+        .Where(x => x.UserId == userId)
+        .OrderByDescending(x => x.CreatedAt)
+        .Take(500)
+        .Select(x => new { x.FamilyId, x.CreatedAt, x.ExpiresAt, x.RevokedAt, x.CreatedByIp, x.RevokedByIp })
+        .ToListAsync(ct);
+    var sessions = records.GroupBy(x => x.FamilyId)
+        .Select(group =>
+        {
+            var ordered = group.OrderBy(x => x.CreatedAt).ToArray();
+            var latest = ordered[^1];
+            return new
+            {
+                familyId = group.Key,
+                createdAt = ordered[0].CreatedAt,
+                lastRotatedAt = latest.CreatedAt,
+                expiresAt = latest.ExpiresAt,
+                active = group.Any(x => x.RevokedAt is null && x.ExpiresAt > now),
+                lastIpAddress = latest.CreatedByIp,
+                revokedAt = ordered.Where(x => x.RevokedAt.HasValue).Select(x => x.RevokedAt).Max()
+            };
+        })
+        .OrderByDescending(x => x.lastRotatedAt)
+        .ToArray();
+    return Results.Ok(sessions);
+}).RequireAuthorization();
+
+auth.MapPost("/sessions/{familyId:guid}/revoke", async (
+    Guid familyId, ClaimsPrincipal principal, AppDbContext db, HttpContext http, CancellationToken ct) =>
+{
+    var userId = principal.GetUserId();
+    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+    var familyExists = await db.RefreshTokens.AnyAsync(x => x.UserId == userId && x.FamilyId == familyId, ct);
+    if (!familyExists) return Results.NotFound();
+
+    var now = DateTime.UtcNow;
+    var ipAddress = http.Connection.RemoteIpAddress?.ToString();
+    var revokedCount = await db.RefreshTokens
+        .Where(x => x.UserId == userId && x.FamilyId == familyId && x.RevokedAt == null)
+        .ExecuteUpdateAsync(update => update
+            .SetProperty(x => x.RevokedAt, now)
+            .SetProperty(x => x.RevokedByIp, ipAddress), ct);
+    if (revokedCount > 0)
+    {
+        var tenantId = principal.GetTenantId();
+        db.AuditEvents.Add(new AuditEvent
+        {
+            TenantId = tenantId, ActorUserId = userId, Action = "auth.session_family_revoked",
+            ResourceType = "RefreshTokenFamily", ResourceId = familyId.ToString(), IpAddress = ipAddress
+        });
+        await db.SaveChangesAsync(ct);
+    }
+    await transaction.CommitAsync(ct);
+    return Results.NoContent();
+}).RequireAuthorization();
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.MapGet("/tasks/{taskId:guid}/checkpoints", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
