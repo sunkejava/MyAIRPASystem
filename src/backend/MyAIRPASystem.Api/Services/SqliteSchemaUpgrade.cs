@@ -73,6 +73,7 @@ public static class SqliteSchemaUpgrade
             """CREATE TABLE IF NOT EXISTS "TaskApprovals" ("Id" TEXT NOT NULL CONSTRAINT "PK_TaskApprovals" PRIMARY KEY, "TenantId" TEXT NOT NULL, "TaskId" TEXT NOT NULL, "RequestedByUserId" TEXT NOT NULL, "DecidedByUserId" TEXT NULL, "Status" TEXT NOT NULL, "Reason" TEXT NOT NULL, "DecisionNote" TEXT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "DecidedAt" TEXT NULL)""",
             """CREATE TABLE IF NOT EXISTS "CredentialReferences" ("Id" TEXT NOT NULL CONSTRAINT "PK_CredentialReferences" PRIMARY KEY, "TenantId" TEXT NOT NULL, "CompanyId" TEXT NOT NULL, "SystemId" TEXT NULL, "Name" TEXT NOT NULL, "CredentialType" TEXT NOT NULL, "VaultProvider" TEXT NOT NULL, "SecretReference" TEXT NOT NULL, "Enabled" INTEGER NOT NULL DEFAULT 1, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
             """CREATE TABLE IF NOT EXISTS "RefreshTokens" ("Id" TEXT NOT NULL CONSTRAINT "PK_RefreshTokens" PRIMARY KEY, "UserId" TEXT NOT NULL, "FamilyId" TEXT NOT NULL, "TokenHash" TEXT NOT NULL, "ReplacedByTokenHash" TEXT NULL, "CreatedByIp" TEXT NULL, "RevokedByIp" TEXT NULL, "CreatedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "ExpiresAt" TEXT NOT NULL, "RevokedAt" TEXT NULL, CONSTRAINT "FK_RefreshTokens_Users_UserId" FOREIGN KEY ("UserId") REFERENCES "Users" ("Id") ON DELETE CASCADE)""",
+            """CREATE TABLE IF NOT EXISTS "RevokedAccessTokens" ("TokenId" TEXT NOT NULL CONSTRAINT "PK_RevokedAccessTokens" PRIMARY KEY, "UserId" TEXT NOT NULL, "TenantId" TEXT NOT NULL, "ExpiresAt" TEXT NOT NULL, "RevokedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "RevokedByIp" TEXT NULL, CONSTRAINT "FK_RevokedAccessTokens_Users_UserId" FOREIGN KEY ("UserId") REFERENCES "Users" ("Id") ON DELETE CASCADE)""",
         ];
 
         foreach (var statement in statements)
@@ -132,7 +133,8 @@ public static class SqliteSchemaUpgrade
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_CredentialReferences_TenantId_CompanyId_Name" ON "CredentialReferences" ("TenantId", "CompanyId", "Name")""",
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_RefreshTokens_TokenHash" ON "RefreshTokens" ("TokenHash")""",
             """CREATE INDEX IF NOT EXISTS "IX_RefreshTokens_UserId_ExpiresAt" ON "RefreshTokens" ("UserId", "ExpiresAt")""",
-            """CREATE INDEX IF NOT EXISTS "IX_RefreshTokens_FamilyId_RevokedAt" ON "RefreshTokens" ("FamilyId", "RevokedAt")"""
+            """CREATE INDEX IF NOT EXISTS "IX_RefreshTokens_FamilyId_RevokedAt" ON "RefreshTokens" ("FamilyId", "RevokedAt")""",
+            """CREATE INDEX IF NOT EXISTS "IX_RevokedAccessTokens_ExpiresAt" ON "RevokedAccessTokens" ("ExpiresAt")"""
         ];
 
         foreach (var statement in statements)
