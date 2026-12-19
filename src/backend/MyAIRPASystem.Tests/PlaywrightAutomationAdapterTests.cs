@@ -39,7 +39,7 @@ public sealed class PlaywrightAutomationAdapterTests
               "actions": [
                 { "action": "navigate", "target": "/login", "risk": "low" }
               ],
-              "expectedOutcome": "Portal"
+              "expectedOutcome": "提交成功"
             }
             """;
         var context = CreateContext(approved: false) with
