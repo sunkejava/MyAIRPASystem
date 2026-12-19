@@ -75,7 +75,7 @@ public sealed class AutomationWorker(
             try
             {
                 var result = await adapter.ExecuteAsync(
-                    new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction, await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Approved", ct)), ct);
+                    new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction, await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Approved", ct), system.ConfigurationJson), ct);
                 task.Status = result.Status is "Succeeded" or "WaitingForHuman" or "AwaitingApproval" or "Failed" ? result.Status : "Failed";
                 task.ResultJson = result.ResultJson;
                 task.LastError = result.Error;
