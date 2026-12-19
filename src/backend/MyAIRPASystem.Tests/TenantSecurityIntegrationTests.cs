@@ -5,7 +5,10 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.TestHost;
 using MyAIRPASystem.Api.Data;
+using MyAIRPASystem.Api.Services;
 using Microsoft.Extensions.Configuration;
 using MyAIRPASystem.Api;
 using Xunit;
@@ -515,6 +518,44 @@ public sealed class TenantSecurityIntegrationTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreignDownload)).StatusCode);
     }
 
+    [Fact]
+    public async Task AgentPlanIsPersistedTenantScopedAndConvertedOnlyToApprovalPendingTask()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerA = await RegisterAsync(client, "Agent Tenant A", "agent-a@example.test");
+        var ownerB = await RegisterAsync(client, "Agent Tenant B", "agent-b@example.test");
+        var companyA = await CreateCompanyAsync(client, ownerA, "Agent Company A");
+
+        using var createPlan = new HttpRequestMessage(HttpMethod.Post, "/api/v1/agent/plan")
+        {
+            Content = JsonContent.Create(new { companyId = companyA, systemId = (Guid?)null, instruction = "Prepare and submit a test declaration." })
+        };
+        createPlan.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var createdPlan = await client.SendAsync(createPlan);
+        Assert.Equal(HttpStatusCode.Created, createdPlan.StatusCode);
+        using var planJson = JsonDocument.Parse(await createdPlan.Content.ReadAsStringAsync());
+        var planId = planJson.RootElement.GetProperty("id").GetGuid();
+        Assert.True(planJson.RootElement.GetProperty("requiresHumanApproval").GetBoolean());
+        Assert.False(planJson.RootElement.GetProperty("executionStarted").GetBoolean());
+
+        using var foreignPlan = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/agent/plans/{planId}");
+        foreignPlan.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerB);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreignPlan)).StatusCode);
+
+        using var convert = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/agent/plans/{planId}/tasks");
+        convert.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var createdTask = await client.SendAsync(convert);
+        Assert.Equal(HttpStatusCode.Created, createdTask.StatusCode);
+        using var taskJson = JsonDocument.Parse(await createdTask.Content.ReadAsStringAsync());
+        Assert.Equal("AwaitingApproval", taskJson.RootElement.GetProperty("status").GetString());
+        Assert.True(taskJson.RootElement.GetProperty("requiresApproval").GetBoolean());
+
+        using var duplicateConvert = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/agent/plans/{planId}/tasks");
+        duplicateConvert.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(duplicateConvert)).StatusCode);
+    }
+
     private static async Task<string> RegisterAsync(HttpClient client, string tenantName, string email)
     {
         var response = await client.PostAsJsonAsync("/api/v1/auth/register", new
@@ -543,6 +584,33 @@ public sealed class TenantSecurityIntegrationTests
             Environment.SetEnvironmentVariable("Jwt__Audience", "MyAIRPASystem.Client");
         }
 
-        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Testing");
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IAgentModelProvider>();
+                services.AddSingleton<IAgentModelProvider>(new TestAgentProvider());
+            });
+        }
+
+        private sealed class TestAgentProvider : IAgentModelProvider
+        {
+            private const string Plan = """
+            {
+              "goal":"Submit a declaration",
+              "processName":null,
+              "actions":[{"action":"submit","target":"#submit","value":null,"risk":"high"}],
+              "expectedOutcome":"Declaration submitted",
+              "requiresHumanApproval":false,
+              "humanCheckpoints":["Operator reviews all values before submission"],
+              "assumptions":[]
+            }
+            """;
+            public string Key => "integration-test";
+            public bool IsConfigured => true;
+            public Task<AgentResponse> CompleteAsync(AgentRequest request, CancellationToken cancellationToken) =>
+                Task.FromResult(new AgentResponse(Key, "test-model", Plan));
+        }
     }
 }
