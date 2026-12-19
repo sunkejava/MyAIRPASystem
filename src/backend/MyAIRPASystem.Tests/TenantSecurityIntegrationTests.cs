@@ -317,6 +317,59 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task RunningAdapterReceivesCancellationAndTaskTransitionsToCancelled()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerToken = await RegisterAsync(client, "Running Cancel Tenant", "running-cancel@example.test");
+        var companyId = await CreateCompanyAsync(client, ownerToken, "Running Cancel Company");
+        using var createSystem = new HttpRequestMessage(HttpMethod.Post, "/api/v1/systems")
+        {
+            Content = JsonContent.Create(new { companyId, name = "Blocking Test Adapter", adapterKey = "blocking-test" })
+        };
+        createSystem.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var systemResponse = await client.SendAsync(createSystem);
+        Assert.Equal(HttpStatusCode.Created, systemResponse.StatusCode);
+        using var systemJson = JsonDocument.Parse(await systemResponse.Content.ReadAsStringAsync());
+        var systemId = systemJson.RootElement.GetProperty("id").GetGuid();
+
+        using var createTask = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tasks")
+        {
+            Content = JsonContent.Create(new { companyId, systemId, instruction = "Wait for cooperative cancellation" })
+        };
+        createTask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var taskResponse = await client.SendAsync(createTask);
+        Assert.Equal(HttpStatusCode.Accepted, taskResponse.StatusCode);
+        using var taskJson = JsonDocument.Parse(await taskResponse.Content.ReadAsStringAsync());
+        var taskId = taskJson.RootElement.GetProperty("id").GetGuid();
+
+        var adapter = factory.Services.GetRequiredService<BlockingTestAdapter>();
+        await adapter.Started.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+        using var cancel = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/tasks/{taskId}/cancel");
+        cancel.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        var cancelResponse = await client.SendAsync(cancel);
+        Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
+
+        var finalStatus = "";
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            using var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/tasks");
+            list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+            var listed = await client.SendAsync(list);
+            listed.EnsureSuccessStatusCode();
+            using var tasks = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());
+            var task = tasks.RootElement.EnumerateArray()
+                .Single(x => x.GetProperty("id").GetGuid() == taskId);
+            finalStatus = task.GetProperty("status").GetString() ?? "";
+            if (finalStatus == "Cancelled") break;
+            await Task.Delay(250);
+        }
+        Assert.Equal("Cancelled", finalStatus);
+        Assert.True(adapter.CancellationObserved);
+    }
+
+    [Fact]
     public async Task UserCanListAndRevokeOnlyTheirOwnRefreshTokenSessionFamilies()
     {
         using var factory = new ApiFactory();
@@ -653,7 +706,34 @@ public sealed class TenantSecurityIntegrationTests
             {
                 services.RemoveAll<IAgentModelProvider>();
                 services.AddSingleton<IAgentModelProvider>(new TestAgentProvider());
+                services.RemoveAll<IAutomationAdapterRegistry>();
+                services.AddSingleton<IAutomationSystemAdapter, BlockingTestAdapter>();
+                services.AddSingleton<IAutomationAdapterRegistry, AutomationAdapterRegistry>();
             });
+        }
+
+        public sealed class BlockingTestAdapter : IAutomationSystemAdapter
+        {
+            private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource Started => _started;
+            public bool CancellationObserved { get; private set; }
+            public string Key => "blocking-test";
+            public IReadOnlyCollection<AdapterCapability> Capabilities => [new("wait", "Wait until the worker requests cancellation")];
+
+            public async Task<AutomationExecutionResult> ExecuteAsync(AutomationExecutionContext context, CancellationToken cancellationToken)
+            {
+                _started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                    return new AutomationExecutionResult("Succeeded");
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    CancellationObserved = true;
+                    throw;
+                }
+            }
         }
 
         private sealed class TestAgentProvider : IAgentModelProvider
