@@ -105,3 +105,22 @@ PowerShell:
     $env:Speech__ApiKey = "仅在服务需要认证时设置"
 
 前端语音输入通过浏览器麦克风录制 WebM 音频并调用 POST /api/v1/voice/transcriptions；识别文本只填入任务输入框，不会自动派发。朗读按钮调用 POST /api/v1/voice/speech。音频不持久化，上传大小上限 20 MB；生产环境应通过 HTTPS 提供远程服务。
+
+## Docker Compose 部署
+
+1. 复制环境模板并生成独立 JWT 签名密钥：
+
+       cp .env.example .env
+       openssl rand -base64 48
+
+   将生成值填入 .env 的 JWT_SIGNING_KEY。不要将 .env 提交到 Git。
+2. 构建并启动：
+
+       docker compose up --build -d
+3. 浏览器访问 http://localhost:8080；健康状态可通过 /health/live 和 /health/ready 检查。
+4. 查看日志和停止服务：
+
+       docker compose logs -f
+       docker compose down
+
+SQLite 数据库和自动化产物分别保存在 Docker named volumes。默认仅暴露前端端口；后端由容器网络内部访问。生产环境应在入口反向代理配置 TLS、访问控制、备份和日志保留策略。当前 Compose 部署默认使用 SQLite，尚未提供 PostgreSQL/MySQL 生产切换配置。
