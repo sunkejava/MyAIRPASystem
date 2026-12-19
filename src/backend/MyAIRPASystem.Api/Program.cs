@@ -162,7 +162,9 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 app.Run();
 
-public sealed record UserSummary(Guid Id, string Email, string DisplayName, string Role, bool Enabled, DateTimeOffset CreatedAt);\npublic sealed record CreateUserRequest(string Email, string Password, string? DisplayName, string? Role);\npublic sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
+public sealed record UserSummary(Guid Id, string Email, string DisplayName, string Role, bool Enabled, DateTimeOffset CreatedAt);
+public sealed record CreateUserRequest(string Email, string Password, string? DisplayName, string? Role);
+public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
 public sealed record LoginRequest(string Email, string Password);
 public sealed record CreateCompanyRequest(string Name, string? Code);
 public sealed record CreateSystemRequest(Guid CompanyId, string Name, string? Code, string AdapterKey);
