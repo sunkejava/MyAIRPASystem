@@ -349,7 +349,7 @@ public sealed class TenantSecurityIntegrationTests
         using var cancel = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/tasks/{taskId}/cancel");
         cancel.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
         var cancelResponse = await client.SendAsync(cancel);
-        Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, cancelResponse.StatusCode);
 
         var finalStatus = "";
         for (var attempt = 0; attempt < 40; attempt++)
