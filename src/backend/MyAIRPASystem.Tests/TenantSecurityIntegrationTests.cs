@@ -299,6 +299,43 @@ public sealed class TenantSecurityIntegrationTests
         Assert.Equal("Cancelled", cancelledJson.RootElement.GetProperty("status").GetString());
     }
 
+    [Fact]
+    public async Task RefreshTokenRotatesOnceAndReplayRevokesTheTokenFamily()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var registration = await client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            tenantName = "Refresh Tenant",
+            email = "refresh-owner@example.test",
+            password = "a-long-test-password-123",
+            displayName = "Refresh Owner"
+        });
+        registration.EnsureSuccessStatusCode();
+        using var initialJson = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
+        var accessToken = initialJson.RootElement.GetProperty("accessToken").GetString()!;
+        var firstRefresh = initialJson.RootElement.GetProperty("refreshToken").GetString()!;
+
+        var rotate = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = firstRefresh });
+        Assert.Equal(HttpStatusCode.OK, rotate.StatusCode);
+        using var rotatedJson = JsonDocument.Parse(await rotate.Content.ReadAsStringAsync());
+        var secondRefresh = rotatedJson.RootElement.GetProperty("refreshToken").GetString()!;
+        Assert.NotEqual(firstRefresh, secondRefresh);
+
+        var replay = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = firstRefresh });
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+
+        var familyRevoked = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = secondRefresh });
+        Assert.Equal(HttpStatusCode.Unauthorized, familyRevoked.StatusCode);
+
+        using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout")
+        {
+            Content = JsonContent.Create(new { refreshToken = secondRefresh })
+        };
+        logout.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(logout)).StatusCode);
+    }
+
     private static async Task<Guid> CreateCompanyAsync(HttpClient client, string token, string name)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies") { Content = JsonContent.Create(new { name }) };
