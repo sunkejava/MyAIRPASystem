@@ -8,6 +8,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AutomationSystem> Systems => Set<AutomationSystem>();
     public DbSet<AutomationTask> AutomationTasks => Set<AutomationTask>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<AuthChallenge> AuthChallenges => Set<AuthChallenge>();
+    public DbSet<TaskApproval> TaskApprovals => Set<TaskApproval>();
+    public DbSet<CredentialReference> CredentialReferences => Set<CredentialReference>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Tenant>().HasIndex(x => x.Code).IsUnique();
@@ -19,5 +22,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<AutomationSystem>().HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<AutomationTask>().HasIndex(x => new { x.TenantId, x.CreatedAt });
         b.Entity<AuditEvent>().HasIndex(x => new { x.TenantId, x.CreatedAt });
+        b.Entity<AuthChallenge>().HasIndex(x => new { x.TenantId, x.Status, x.ExpiresAt });
+        b.Entity<TaskApproval>().HasIndex(x => new { x.TenantId, x.TaskId, x.Status });
+        b.Entity<CredentialReference>().HasIndex(x => new { x.TenantId, x.CompanyId, x.Name }).IsUnique();
     }
 }
