@@ -5,3 +5,47 @@ public sealed class Company { public Guid Id { get; set; } = Guid.NewGuid(); pub
 public sealed class AutomationSystem { public Guid Id { get; set; } = Guid.NewGuid(); public Guid CompanyId { get; set; } public Company? Company { get; set; } public string Name { get; set; } = ""; public string Code { get; set; } = ""; public string AdapterKey { get; set; } = ""; public bool Enabled { get; set; } = true; }
 public sealed class AutomationTask { public Guid Id { get; set; } = Guid.NewGuid(); public Guid TenantId { get; set; } public Guid CompanyId { get; set; } public Guid? SystemId { get; set; } public string Instruction { get; set; } = ""; public string InputMode { get; set; } = "Text"; public string Status { get; set; } = "Queued"; public string TraceId { get; set; } = Guid.NewGuid().ToString("N"); public string? ResultJson { get; set; } public string? LastError { get; set; } public DateTime? StartedAt { get; set; } public DateTime? CompletedAt { get; set; } public int AttemptCount { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
 public sealed class AuditEvent { public Guid Id { get; set; } = Guid.NewGuid(); public Guid TenantId { get; set; } public Guid? ActorUserId { get; set; } public string Action { get; set; } = ""; public string ResourceType { get; set; } = ""; public string ResourceId { get; set; } = ""; public string? IpAddress { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
+
+public sealed class AuthChallenge
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid SystemId { get; set; }
+    public Guid? TaskId { get; set; }
+    public string Type { get; set; } = "ManualHandoff";
+    public string Status { get; set; } = "WaitingForUser";
+    public string DisplayMessage { get; set; } = "";
+    public string ProviderKey { get; set; } = "manual";
+    public string? ProviderChallengeId { get; set; }
+    public DateTime ExpiresAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ResolvedAt { get; set; }
+    public Guid? ResolvedByUserId { get; set; }
+}
+public sealed class TaskApproval
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid TaskId { get; set; }
+    public Guid RequestedByUserId { get; set; }
+    public Guid? DecidedByUserId { get; set; }
+    public string Status { get; set; } = "Pending";
+    public string Reason { get; set; } = "";
+    public string? DecisionNote { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? DecidedAt { get; set; }
+}
+public sealed class CredentialReference
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid? SystemId { get; set; }
+    public string Name { get; set; } = "";
+    public string CredentialType { get; set; } = "";
+    public string VaultProvider { get; set; } = "";
+    public string SecretReference { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
