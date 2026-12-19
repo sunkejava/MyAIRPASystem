@@ -1,19 +1,39 @@
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using MyAIRPASystem.Api.Data;
 using MyAIRPASystem.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services.AddDbContext<AppDbContext>(o =>
-    o.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=myairpa.db"));
+builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=myairpa.db"));
 builder.Services.AddScoped<ITaskDispatcher, TaskDispatcher>();
-builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-    p.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
-     .AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddScoped<IPasswordService, PasswordService>();
+builder.Services.AddScoped<ITokenService, TokenService>();
+var signingKey = builder.Configuration["Jwt:SigningKey"];
+if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32)
+    throw new InvalidOperationException("必须配置 Jwt:SigningKey，且至少 32 字节。");
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true, ValidIssuer = builder.Configuration["Jwt:Issuer"] ?? "MyAIRPASystem",
+        ValidateAudience = true, ValidAudience = builder.Configuration["Jwt:Audience"] ?? "MyAIRPASystem.Client",
+        ValidateIssuerSigningKey = true, IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+        ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30),
+        NameClaimType = ClaimTypes.NameIdentifier, RoleClaimType = ClaimTypes.Role
+    };
+});
+builder.Services.AddAuthorization();
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"]).AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -22,55 +42,81 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "MyAIRPASystem.Api" }));
 
-app.MapGet("/api/v1/tenants", async (AppDbContext db, CancellationToken ct) =>
-    Results.Ok(await db.Tenants.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct)));
-app.MapPost("/api/v1/tenants", async (CreateTenantRequest request, AppDbContext db, CancellationToken ct) =>
+var auth = app.MapGroup("/api/v1/auth");
+auth.MapPost("/register", async (RegisterRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, HttpContext http, CancellationToken ct) =>
 {
-    if (string.IsNullOrWhiteSpace(request.Name)) return Results.BadRequest(new { message = "租户名称不能为空" });
-    var entity = new Tenant { Name = request.Name.Trim(), Code = string.IsNullOrWhiteSpace(request.Code) ? Guid.NewGuid().ToString("N")[..8] : request.Code.Trim() };
-    db.Tenants.Add(entity); await db.SaveChangesAsync(ct);
-    return Results.Created($"/api/v1/tenants/{entity.Id}", entity);
+    if (string.IsNullOrWhiteSpace(request.TenantName) || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 12)
+        return Results.BadRequest(new { message = "租户名称、邮箱必填，密码至少 12 位" });
+    var email = request.Email.Trim().ToUpperInvariant();
+    if (await db.Users.AnyAsync(x => x.NormalizedEmail == email, ct)) return Results.Conflict(new { message = "邮箱已注册" });
+    // Only the first account can self-register. Later users must be provisioned by an administrator.
+    if (await db.Users.AnyAsync(ct)) return Results.Forbid();
+    var tenant = new Tenant { Name = request.TenantName.Trim(), Code = Guid.NewGuid().ToString("N")[..10] };
+    var user = new AppUser { TenantId = tenant.Id, Email = request.Email.Trim(), NormalizedEmail = email,
+        PasswordHash = passwords.Hash(request.Password), DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? request.Email.Trim() : request.DisplayName.Trim(), Role = "Owner" };
+    db.Tenants.Add(tenant); db.Users.Add(user);
+    db.AuditEvents.Add(new AuditEvent { TenantId = tenant.Id, ActorUserId = user.Id, Action = "auth.register", ResourceType = "Tenant", ResourceId = tenant.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(tokens.Create(user));
 });
-app.MapGet("/api/v1/companies", async (Guid tenantId, AppDbContext db, CancellationToken ct) =>
-    Results.Ok(await db.Companies.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync(ct)));
-app.MapPost("/api/v1/companies", async (CreateCompanyRequest request, AppDbContext db, CancellationToken ct) =>
+auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, HttpContext http, CancellationToken ct) =>
 {
-    if (request.TenantId == Guid.Empty || string.IsNullOrWhiteSpace(request.Name)) return Results.BadRequest();
-    if (!await db.Tenants.AnyAsync(x => x.Id == request.TenantId, ct)) return Results.NotFound(new { message = "租户不存在" });
-    var entity = new Company { TenantId = request.TenantId, Name = request.Name.Trim(), Code = string.IsNullOrWhiteSpace(request.Code) ? Guid.NewGuid().ToString("N")[..8] : request.Code.Trim() };
+    if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password)) return Results.BadRequest(new { message = "邮箱和密码不能为空" });
+    var email = request.Email.Trim().ToUpperInvariant();
+    var user = await db.Users.SingleOrDefaultAsync(x => x.NormalizedEmail == email && x.Enabled, ct);
+    if (user is null || !passwords.Verify(request.Password, user.PasswordHash)) return Results.Unauthorized();
+    user.LastLoginAt = DateTimeOffset.UtcNow;
+    db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.login", ResourceType = "User", ResourceId = user.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(tokens.Create(user));
+});
+
+var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { userId = user.FindFirstValue(ClaimTypes.NameIdentifier), tenantId = user.FindFirstValue("tenant_id"), email = user.FindFirstValue(ClaimTypes.Email), role = user.FindFirstValue(ClaimTypes.Role) }));
+api.MapGet("/tenants/current", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+{
+    var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(x => x.Id == principal.GetTenantId(), ct);
+    return tenant is null ? Results.NotFound() : Results.Ok(tenant);
+});
+api.MapGet("/companies", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Companies.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId()).OrderBy(x => x.Name).ToListAsync(ct)));
+api.MapPost("/companies", async (CreateCompanyRequest request, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Name)) return Results.BadRequest(new { message = "企业名称不能为空" });
+    var entity = new Company { TenantId = principal.GetTenantId(), Name = request.Name.Trim(), Code = string.IsNullOrWhiteSpace(request.Code) ? Guid.NewGuid().ToString("N")[..8] : request.Code.Trim() };
     db.Companies.Add(entity); await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/companies/{entity.Id}", entity);
-});
-app.MapGet("/api/v1/systems", async (Guid companyId, AppDbContext db, CancellationToken ct) =>
-    Results.Ok(await db.Systems.AsNoTracking().Where(x => x.CompanyId == companyId).ToListAsync(ct)));
-app.MapPost("/api/v1/systems", async (CreateSystemRequest request, AppDbContext db, CancellationToken ct) =>
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
+api.MapGet("/systems", async (Guid companyId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Systems.AsNoTracking().Where(x => x.CompanyId == companyId && x.Company!.TenantId == principal.GetTenantId()).ToListAsync(ct)));
+api.MapPost("/systems", async (CreateSystemRequest request, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
 {
-    if (request.CompanyId == Guid.Empty || string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.AdapterKey)) return Results.BadRequest();
-    if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId, ct)) return Results.NotFound(new { message = "企业不存在" });
+    if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.AdapterKey)) return Results.BadRequest();
+    if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId && x.TenantId == principal.GetTenantId(), ct)) return Results.NotFound(new { message = "企业不存在" });
     var entity = new AutomationSystem { CompanyId = request.CompanyId, Name = request.Name.Trim(), Code = string.IsNullOrWhiteSpace(request.Code) ? Guid.NewGuid().ToString("N")[..8] : request.Code.Trim(), AdapterKey = request.AdapterKey.Trim() };
     db.Systems.Add(entity); await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/systems/{entity.Id}", entity);
-});
-app.MapGet("/api/v1/tasks", async (AppDbContext db, Guid? tenantId, CancellationToken ct) =>
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
+api.MapGet("/tasks", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.AutomationTasks.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId()).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct)));
+api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principal, AppDbContext db, ITaskDispatcher dispatcher, CancellationToken ct) =>
 {
-    var query = db.AutomationTasks.AsNoTracking();
-    if (tenantId.HasValue) query = query.Where(x => x.TenantId == tenantId.Value);
-    return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct));
-});
-app.MapPost("/api/v1/tasks", async (CreateTaskRequest request, AppDbContext db, ITaskDispatcher dispatcher, CancellationToken ct) =>
-{
-    if (request.TenantId == Guid.Empty || request.CompanyId == Guid.Empty || string.IsNullOrWhiteSpace(request.Instruction))
-        return Results.BadRequest(new { message = "TenantId、CompanyId 和 Instruction 为必填项" });
-    if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId && x.TenantId == request.TenantId, ct))
-        return Results.BadRequest(new { message = "企业不属于指定租户" });
-    if (request.SystemId.HasValue && !await db.Systems.AnyAsync(x => x.Id == request.SystemId && x.CompanyId == request.CompanyId, ct))
-        return Results.BadRequest(new { message = "自动化系统不属于指定企业" });
-    var task = await dispatcher.DispatchAsync(request, ct);
+    var tenantId = principal.GetTenantId();
+    if (request.CompanyId == Guid.Empty || string.IsNullOrWhiteSpace(request.Instruction)) return Results.BadRequest(new { message = "CompanyId 和 Instruction 为必填项" });
+    if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId && x.TenantId == tenantId, ct)) return Results.NotFound(new { message = "企业不存在" });
+    if (request.SystemId.HasValue && !await db.Systems.AnyAsync(x => x.Id == request.SystemId && x.CompanyId == request.CompanyId, ct)) return Results.BadRequest(new { message = "自动化系统不属于指定企业" });
+    var task = await dispatcher.DispatchAsync(new CreateTaskRequest(tenantId, request.CompanyId, request.SystemId, request.Instruction, request.InputMode), ct);
     return Results.Accepted($"/api/v1/tasks/{task.Id}", task);
-});
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 app.Run();
 
-public sealed record CreateTenantRequest(string Name, string? Code);
-public sealed record CreateCompanyRequest(Guid TenantId, string Name, string? Code);
+public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
+public sealed record LoginRequest(string Email, string Password);
+public sealed record CreateCompanyRequest(string Name, string? Code);
 public sealed record CreateSystemRequest(Guid CompanyId, string Name, string? Code, string AdapterKey);
 public sealed record CreateTaskRequest(Guid TenantId, Guid CompanyId, Guid? SystemId, string Instruction, string? InputMode);
+internal static class ClaimsPrincipalExtensions
+{
+    public static Guid GetTenantId(this ClaimsPrincipal principal) =>
+        Guid.TryParse(principal.FindFirstValue("tenant_id"), out var id) ? id : throw new UnauthorizedAccessException("Token 缺少租户声明");
+}
