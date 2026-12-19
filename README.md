@@ -124,3 +124,22 @@ PowerShell:
        docker compose down
 
 SQLite 数据库和自动化产物分别保存在 Docker named volumes。默认仅暴露前端端口；后端由容器网络内部访问。生产环境应在入口反向代理配置 TLS、访问控制、备份和日志保留策略。当前 Compose 部署默认使用 SQLite，尚未提供 PostgreSQL/MySQL 生产切换配置。
+
+## Playwright 企业系统适配器（显式启用）
+
+Playwright 适配器默认关闭。Windows 本机部署时：
+
+1. 构建后安装 Chromium：
+
+       pwsh src/backend/MyAIRPASystem.Api/bin/Release/net10.0/playwright.ps1 install chromium
+
+2. 配置环境变量，显式开启并填写精确域名白名单：
+
+       $env:Browser__EnablePlaywright = "true"
+       $env:Browser__AllowedHosts__0 = "portal.example.com"
+
+3. 在企业系统配置中将 AdapterKey 设置为 playwright。
+
+任务 Instruction 必须是 Agent 规划器输出的 JSON actions 结构。页面请求会被限制到 AllowedHosts；密码、PIN、OTP、验证码、私钥等敏感字段禁止通过普通 fill 动作填写。submit、风险等级 high 的动作会自动进入 AwaitingApproval，申请人不能批准自己的任务。Playwright 浏览器会话按租户/任务隔离，任务结束后关闭。
+
+Docker Compose 默认不启用 Playwright，也不预装浏览器二进制；需要浏览器执行时应在已安装 Chromium 的专用 Worker 主机启用，或单独构建带浏览器依赖的 Worker 镜像。
