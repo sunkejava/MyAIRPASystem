@@ -35,8 +35,9 @@ public static class SmartCardEndpoints
             if (task is null) return Results.NotFound(new { message = "任务不存在" });
             var hasApprovedTask = await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == tenantId && x.Status == "Approved", ct);
             if (!hasApprovedTask) return Results.Conflict(new { message = "UKey/CA 签名必须关联已审批任务" });
+            if (task.Status != "WaitingForHuman") return Results.Conflict(new { message = "任务当前不处于人工认证接管状态" });
             var activeChallenge = await db.AuthChallenges.AnyAsync(x =>
-                x.TaskId == task.Id && x.TenantId == tenantId && x.Status == "WaitingForUser" &&
+                x.TaskId == task.Id && x.TenantId == tenantId && x.Status == "WaitingForUser" && x.ExpiresAt > DateTime.UtcNow &&
                 (x.Type == "UKey" || x.Type == "CA"), ct);
             if (!activeChallenge) return Results.Conflict(new { message = "任务没有待处理的 UKey/CA 认证挑战" });
 
