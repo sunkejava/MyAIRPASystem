@@ -23,7 +23,7 @@ public static class SmartCardEndpoints
             ISmartCardCertificateProvider provider, AppDbContext db, CancellationToken ct) =>
         {
             if (!provider.IsSupported) return Results.Problem(title: "Smart-card provider unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
-            if (request.TaskId == Guid.Empty || string.IsNullOrWhiteSpace(request.Thumbprint) || string.IsNullOrWhiteSpace(request.ChallengeBase64))
+            if (request.TaskId == Guid.Empty || string.IsNullOrWhiteSpace(request.Thumbprint) || request.Thumbprint.Length > 128 || string.IsNullOrWhiteSpace(request.ChallengeBase64) || request.ChallengeBase64.Length > 5500)
                 return Results.BadRequest(new { message = "TaskId 和证书 Thumbprint 必填" });
             byte[] challenge;
             try { challenge = Convert.FromBase64String(request.ChallengeBase64); }
