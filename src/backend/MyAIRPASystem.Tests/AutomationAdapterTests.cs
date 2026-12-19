@@ -122,9 +122,13 @@ public sealed class AutomationAdapterTests
             """{"api_key":"do-not-store"}""", out _, out _, out _));
 
         var credentialId = Guid.NewGuid();
+        var configurationJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            baseUrl = "https://portal.example.test",
+            credentialReferenceId = credentialId
+        });
         Assert.True(AdapterConfigurationValidator.TryNormalize(
-            $"""{"baseUrl":"https://portal.example.test","credentialReferenceId":"{{credentialId}}"}""",
-            out var normalized, out var references, out var error));
+            configurationJson, out var normalized, out var references, out var error));
         Assert.Null(error);
         Assert.Contains(credentialId, references);
         Assert.Contains("baseUrl", normalized);
