@@ -93,3 +93,15 @@ PowerShell:
     # 如果服务要求认证，再设置 Agent__ApiKey；不要写入 appsettings.json 或提交到 Git。
 
 POST /api/v1/agent/plan 接收 CompanyId、可选 SystemId 和 Instruction，只返回结构化执行计划，不会自动执行任何步骤。远程模型地址必须使用 HTTPS；HTTP 仅允许本机回环地址。模型输出是不可信数据，后续执行前仍须做能力校验、审批和人工认证。
+
+## 浏览器语音输入与播报（可选）
+
+配置 OpenAI-compatible 音频服务：
+
+PowerShell:
+    $env:Speech__BaseUrl = "http://127.0.0.1:PORT/v1"
+    $env:Speech__SttModel = "whisper-1"
+    $env:Speech__TtsModel = "tts-1"
+    $env:Speech__ApiKey = "仅在服务需要认证时设置"
+
+前端语音输入通过浏览器麦克风录制 WebM 音频并调用 POST /api/v1/voice/transcriptions；识别文本只填入任务输入框，不会自动派发。朗读按钮调用 POST /api/v1/voice/speech。音频不持久化，上传大小上限 20 MB；生产环境应通过 HTTPS 提供远程服务。
