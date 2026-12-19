@@ -6,7 +6,7 @@ Branch: main
 
 ## Latest repository state
 
-- Latest code checkpoint: task-checkpoint implementation (commit 240c55f099d4998ccb6d524b0dd1ccf62a7c050d; subsequent schema mapping and worker writer fixes are on main)
+- Latest code checkpoint: artifact retention implementation (commit b24f574fb23efc697e0293ba258a06e10d1322d9)
 - Last known green baseline before this work: commit 2724a1a55685e13113eb6c52878b1f5d81c74a7f, CI run #247 (30 backend tests, Linux/Windows builds, frontend build, Docker/Compose checks and SQLite backup tests).
 - CI for subsequent changes: runs #253, #263 and #272/#276 failed before reaching current main because their checked-out commits contained a malformed SQLite schema-upgrade table list and/or unescaped raw-SQL JSON braces. The source fixes are now committed as c70ce0de628337e491cfb09f43f306ddce6af1ec, 3921358d3c0a3ca075fcf1e1de39c28206cb2fca and 06f31e2b7594d2c6315f3d4503424090d142a624. CI run #319 (commit c6c053255e4e12abf40e17921e9c50ba4078715c) completed: frontend, containers and SQLite backup jobs passed; backend and Windows each failed the same integration test because task cancellation was registered twice. The duplicate Program.cs route has been removed and the existing WorkflowEndpoints route now supports cooperative running-task cancellation, transactionally writes audit/checkpoint state and cancels pending challenges/approvals. A new full CI run is required for the current main; do not claim green until all jobs complete. The latest main now also includes immediate Access JWT revocation by jti (96a92cf84d960f04b4eeab1f54c8c64a6360066a, 37a24f4384c2f8af99f72a29a36dd9809aabc35c, ad4e64505986b5932e7a484d2e2fdc25b0c75038). Do not treat current changes as CI-verified until a run checks out a commit at or after 739787ee07d050891b0369b973b685d560347084.
 
@@ -25,13 +25,14 @@ Branch: main
 - Per-claim LeaseId fencing, 30-second lease heartbeat, metadata-only lifecycle checkpoints and atomic sequence allocation.
 - Tenant/task-scoped artifact catalog and authenticated downloads; path/extension/size checks and SHA-256 metadata.
 - Tenant/task-scoped artifact catalog and authenticated download API; metadata includes SHA-256 and path/extension/size checks; browser evidence files remain on the artifacts volume.
+- Daily retention worker removes expired artifact files and metadata with a bounded configurable policy.
 - Metadata-only durable task lifecycle checkpoints and tenant-scoped checkpoint history API; payloads are represented only by SHA-256 digests.
 - Tenant-scoped task cancellation endpoint.
 - Persisted cancellation request timestamp and additive SQLite upgrade.
 - Worker polls cancellation state and passes a task-scoped CancellationToken to adapters.
 - Worker renews the five-minute lease every 30 seconds during long-running execution; a per-claim LeaseId fences stale workers from renewing or finalizing work owned by a newer worker.
 - Worker rechecks cancellation at the adapter-completion boundary.
-- Remaining: integration test of a genuinely running cancellable adapter, multi-process lease contention tests, full Observe/Plan/Act/Verify checkpoint recovery, artifact retention/cleanup and deterministic replay.
+- Remaining: integration test of a genuinely running cancellable adapter, multi-process lease contention tests, full Observe/Plan/Act/Verify checkpoint recovery and deterministic replay.
 
 ### P5 — Adapter configuration
 - Tenant/company/system scoped JSON configuration, secret-key rejection and ownership validation for credential-reference IDs.
