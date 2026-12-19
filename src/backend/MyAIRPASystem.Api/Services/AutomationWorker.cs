@@ -47,6 +47,9 @@ public sealed class AutomationWorker(
             if (claimed == 0) continue;
 
             var task = await db.AutomationTasks.SingleAsync(x => x.Id == id, ct);
+            await TaskCheckpointWriter.AppendAsync(db, task, "ExecutionStarted", "Running", null, ct);
+            await TaskCheckpointWriter.AppendAsync(db, task, "AdapterResult", task.Status, task.ResultJson, ct);
+            await db.SaveChangesAsync(ct);
             await PublishTaskUpdateAsync(task, ct);
             if (!task.SystemId.HasValue)
             {
@@ -54,6 +57,7 @@ public sealed class AutomationWorker(
                 task.LastError = "尚未选择企业自动化系统，请配置系统后重新入队。";
                 task.StartedAt = null;
                 task.LeaseExpiresAt = null;
+                await TaskCheckpointWriter.AppendAsync(db, task, "WaitingForConfiguration", task.Status, null, ct);
                 await db.SaveChangesAsync(ct);
                 await PublishTaskUpdateAsync(task, ct);
                 continue;
@@ -67,6 +71,7 @@ public sealed class AutomationWorker(
                 task.LastError = system is null ? "自动化系统不存在或已停用。" : $"未注册适配器：{system.AdapterKey}";
                 task.CompletedAt = DateTime.UtcNow;
                 task.LeaseExpiresAt = null;
+                await TaskCheckpointWriter.AppendAsync(db, task, "AdapterUnavailable", task.Status, null, ct);
                 await db.SaveChangesAsync(ct);
                 await PublishTaskUpdateAsync(task, ct);
                 continue;
@@ -93,6 +98,7 @@ public sealed class AutomationWorker(
                     task.CompletedAt = DateTime.UtcNow;
                     task.LeaseExpiresAt = null;
                     task.LastError = "任务已按用户请求取消。";
+                    await TaskCheckpointWriter.AppendAsync(db, task, "ExecutionCancelled", task.Status, null, ct);
                     await db.SaveChangesAsync(ct);
                     await PublishTaskUpdateAsync(task, ct);
                     continue;
@@ -110,6 +116,7 @@ public sealed class AutomationWorker(
                     task.CompletedAt = DateTime.UtcNow;
                     task.LeaseExpiresAt = null;
                     task.LastError = "任务已按用户请求取消。";
+                    await TaskCheckpointWriter.AppendAsync(db, task, "ExecutionCancelled", task.Status, null, ct);
                     await db.SaveChangesAsync(ct);
                     await PublishTaskUpdateAsync(task, ct);
                     continue;
