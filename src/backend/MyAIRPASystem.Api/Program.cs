@@ -232,6 +232,28 @@ api.MapPost("/systems", async (CreateSystemRequest request, ClaimsPrincipal prin
     await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/systems/{entity.Id}", entity);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
+api.MapPut("/systems/{systemId:guid}/configuration", async (Guid systemId, UpdateSystemConfigurationRequest request, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+{
+    var tenantId = principal.GetTenantId();
+    var system = await db.Systems.Include(x => x.Company)
+        .SingleOrDefaultAsync(x => x.Id == systemId && x.Company!.TenantId == tenantId, ct);
+    if (system is null) return Results.NotFound();
+    if (!AdapterConfigurationValidator.TryNormalize(request.ConfigurationJson, out var normalized, out var credentialIds, out var error))
+        return Results.BadRequest(new { message = error });
+    var distinctIds = credentialIds.Distinct().ToArray();
+    if (distinctIds.Length > 0)
+    {
+        var validCount = await db.CredentialReferences.CountAsync(x =>
+            distinctIds.Contains(x.Id) && x.TenantId == tenantId && x.CompanyId == system.CompanyId &&
+            (x.SystemId == null || x.SystemId == system.Id) && x.Enabled, ct);
+        if (validCount != distinctIds.Length)
+            return Results.BadRequest(new { message = "配置引用了不存在、已停用或不属于当前租户/企业/系统的凭据引用" });
+    }
+    system.ConfigurationJson = normalized;
+    db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "system.configuration_updated", ResourceType = "AutomationSystem", ResourceId = system.Id.ToString() });
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { system.Id, system.AdapterKey, system.ConfigurationJson });
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
 api.MapGet("/adapters", (IAutomationAdapterRegistry registry) =>
     Results.Ok(registry.All.Select(x => new { x.Key, capabilities = x.Capabilities })));
 api.MapPost("/tasks/{taskId:guid}/configure", async (Guid taskId, ConfigureTaskRequest request, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
@@ -285,6 +307,7 @@ public sealed record RegisterRequest(string TenantName, string Email, string Pas
 public sealed record LoginRequest(string Email, string Password);
 public sealed record CreateCompanyRequest(string Name, string? Code);
 public sealed record CreateSystemRequest(Guid CompanyId, string Name, string? Code, string AdapterKey);
+public sealed record UpdateSystemConfigurationRequest(string ConfigurationJson);
 public sealed record CreateTaskApiRequest(Guid CompanyId, Guid? SystemId, string Instruction, string? InputMode, bool RequiresApproval = false);
 public sealed record CreateTaskRequest(Guid TenantId, Guid CreatedByUserId, Guid CompanyId, Guid? SystemId, string Instruction, string? InputMode, bool RequiresApproval = false);
 internal static class ClaimsPrincipalExtensions
