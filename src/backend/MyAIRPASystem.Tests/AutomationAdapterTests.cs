@@ -75,4 +75,32 @@ public sealed class AutomationAdapterTests
         Assert.Equal("openai-compatible", provider.Key);
     }
 
+    [Fact]
+    public void SpeechProviderRejectsNonLoopbackPlainHttpEndpoints()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Speech:BaseUrl"] = "http://speech.example.com/v1"
+            }).Build();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            new OpenAiCompatibleSpeechProvider(new HttpClient(), configuration, NullLogger<OpenAiCompatibleSpeechProvider>.Instance));
+    }
+
+    [Fact]
+    public void SpeechProviderAcceptsLoopbackHttpForLocalSpeechServices()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Speech:BaseUrl"] = "http://127.0.0.1:8889/v1"
+            }).Build();
+
+        var provider = new OpenAiCompatibleSpeechProvider(new HttpClient(), configuration, NullLogger<OpenAiCompatibleSpeechProvider>.Instance);
+
+        Assert.True(provider.IsConfigured);
+        Assert.Equal("openai-compatible-speech", provider.Key);
+    }
+
 }
