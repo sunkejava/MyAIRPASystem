@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 
 namespace MyAIRPASystem.Api.Services;
 
@@ -56,7 +57,7 @@ public sealed class AgentModelRouter(
             {
                 throw;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException or InvalidDataException)
+            catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException or InvalidDataException or JsonException)
             {
                 _cooldowns[provider.Key] = DateTime.UtcNow.Add(FailureCooldown);
                 logger.LogWarning("Agent provider {Provider} failed with {FailureType}; trying the next configured provider",
