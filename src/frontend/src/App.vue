@@ -70,7 +70,7 @@ async function logout(){
  }
  clearSession()
 }
-function clearSession(){void stopHub();token.value='';refreshToken.value='';user.value=null;companies.value=[];systems.value=[];tasks.value=[];approvals.value=[];challenges.value=[];sessions.value=[];sessionStorage.removeItem('myairpa_token');sessionStorage.removeItem('myairpa_refresh')}
+function clearSession(){void stopHub();token.value='';refreshToken.value='';user.value=null;companies.value=[];systems.value=[];tasks.value=[];approvals.value=[];challenges.value=[];sessions.value=[];tenantUsers.value=[];auditEntries.value=[];active.value='overview';sessionStorage.removeItem('myairpa_token');sessionStorage.removeItem('myairpa_refresh')}
 async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks(),loadSecurity()]);await connectHub()}
 async function connectHub(){if(!token.value)return;await stopHub();const connection=new HubConnectionBuilder().withUrl(api+'/hubs/tasks',{accessTokenFactory:()=>token.value}).withAutomaticReconnect([0,2000,10000,30000]).build();connection.on('taskUpdated',()=>{void loadTasks()});connection.onreconnected(()=>{void loadTasks()});hubConnection=connection;try{await connection.start()}catch{hubConnection=null}}
 async function stopHub(){if(hubConnection){const current=hubConnection;hubConnection=null;try{await current.stop()}catch{}}}
