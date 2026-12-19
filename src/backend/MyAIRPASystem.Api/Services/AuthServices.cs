@@ -27,16 +27,16 @@ public sealed class PasswordService : IPasswordService
     }
 }
 public interface ITokenService { TokenResponse Create(AppUser user, string? refreshToken = null); }
-public sealed class TokenService(IConfiguration configuration) : ITokenService
+public sealed class TokenService(IConfiguration configuration, IJwtSigningKeyRing keyRing) : ITokenService
 {
     public TokenResponse Create(AppUser user, string? refreshToken = null)
     {
-        var key = configuration["Jwt:SigningKey"] ?? throw new InvalidOperationException("缺少 Jwt:SigningKey");
         var issuer = configuration["Jwt:Issuer"] ?? "MyAIRPASystem"; var audience = configuration["Jwt:Audience"] ?? "MyAIRPASystem.Client";
         var expires = DateTime.UtcNow.AddMinutes(int.TryParse(configuration["Jwt:ExpiresMinutes"], out var minutes) ? Math.Clamp(minutes, 5, 1440) : 60);
         var claims = new[] { new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(ClaimTypes.Email, user.Email), new Claim("tenant_id", user.TenantId.ToString()), new Claim(ClaimTypes.Role, user.Role), new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")) };
-        var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256);
+        var credentials = new SigningCredentials(keyRing.ActiveKey, SecurityAlgorithms.HmacSha256);
         var jwt = new JwtSecurityToken(issuer, audience, claims, expires: expires, signingCredentials: credentials);
+        jwt.Header[JwtRegisteredClaimNames.Kid] = keyRing.ActiveKeyId;
         return new TokenResponse(new JwtSecurityTokenHandler().WriteToken(jwt), expires, user.Id, user.TenantId, user.Email, user.DisplayName, user.Role, refreshToken);
     }
 }
