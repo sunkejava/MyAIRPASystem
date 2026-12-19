@@ -47,7 +47,6 @@ public sealed class CredentialResolverTests
     [Fact]
     public async Task CredentialResolverRejectsReferencesOutsideTenantAndCompany()
     {
-        using var temp = new TemporaryDirectory();
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
