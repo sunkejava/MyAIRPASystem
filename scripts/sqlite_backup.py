@@ -2,6 +2,7 @@
 """Safe online backup, verification, and restore for MyAIRPASystem SQLite databases."""
 from __future__ import annotations
 import argparse, os, sqlite3, sys, tempfile
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -23,12 +24,13 @@ def create_snapshot(source: Path, destination: Path) -> None:
     if not source.is_file():
         raise FileNotFoundError(f"Database file does not exist: {source}")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with connect_readonly(source) as src:
+    with closing(connect_readonly(source)) as src:
         check_integrity(src)
-        with sqlite3.connect(destination, timeout=30) as dst:
+        with closing(sqlite3.connect(destination, timeout=30)) as dst:
             src.backup(dst, pages=256, sleep=0.05)
             check_integrity(dst)
             dst.execute("PRAGMA journal_mode=DELETE")
+            dst.commit()
     try:
         os.chmod(destination, 0o600)
     except OSError:
@@ -38,7 +40,7 @@ def backup(database: Path, output_dir: Path, keep_days: int) -> Path:
     if keep_days < 1:
         raise ValueError("--keep-days must be at least 1")
     output_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     target = output_dir / f"{BACKUP_PREFIX}{stamp}{BACKUP_SUFFIX}"
     fd, temp_name = tempfile.mkstemp(prefix=".myairpa-backup-", suffix=".tmp", dir=output_dir)
     os.close(fd)
@@ -61,7 +63,7 @@ def backup(database: Path, output_dir: Path, keep_days: int) -> Path:
 def verify(backup_file: Path) -> None:
     if not backup_file.is_file():
         raise FileNotFoundError(f"Backup file does not exist: {backup_file}")
-    with connect_readonly(backup_file) as connection:
+    with closing(connect_readonly(backup_file)) as connection:
         check_integrity(connection)
         tables = connection.execute(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
