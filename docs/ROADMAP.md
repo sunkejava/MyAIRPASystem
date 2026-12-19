@@ -33,7 +33,8 @@
 - [x] Explicit opt-in dry-run adapter (no external side effects)
 - [ ] Signed adapter manifest, versioning and isolation
 - [x] Browser session Observe/Act/Verify executor contract
-- [ ] Playwright browser executor and Windows UIA worker
+- [x] Playwright browser executor, tenant/task-isolated sessions, host allowlist and approval-aware submit gating
+- [ ] Windows UIA worker and desktop interaction fallback
 - [ ] Observe / Plan / Act / Verify orchestration
 - [ ] Screenshots, downloads, trace and replay
 
