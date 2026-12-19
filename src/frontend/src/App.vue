@@ -1,62 +1,69 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { Mic, Bot, Building2, Workflow, ShieldCheck, ClipboardList, Download, Search, Plus, Activity } from 'lucide-vue-next'
-
-type Task = { id: string; instruction: string; status: string; createdAt: string; traceId: string }
-const active = ref('overview')
-const tasks = ref<Task[]>([])
-const instruction = ref('')
-const tenantId = ref('')
-const companyId = ref('')
-const api = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
-async function loadTasks() {
-  try { const r = await fetch(`${api}/api/v1/tasks`); if (r.ok) tasks.value = await r.json() } catch { /* API may not be running yet */ }
+import { computed, onMounted, ref } from 'vue'
+import { Activity, Bot, Building2, ClipboardList, LogOut, Plus, RefreshCw, Workflow } from 'lucide-vue-next'
+type User={userId:string;tenantId:string;email:string;role:string}
+type Company={id:string;name:string}
+type Task={id:string;instruction:string;status:string;createdAt:string;traceId:string}
+const api=import.meta.env.VITE_API_BASE_URL||'http://localhost:5000'
+const token=ref(sessionStorage.getItem('myairpa_token')||'')
+const user=ref<User|null>(null),companies=ref<Company[]>([]),tasks=ref<Task[]>([])
+const email=ref(''),password=ref(''),tenantName=ref(''),displayName=ref(''),companyName=ref('')
+const instruction=ref(''),companyId=ref(''),mode=ref<'login'|'register'>('login'),busy=ref(false),error=ref(''),active=ref('overview')
+const ready=computed(()=>!!token.value&&!!user.value)
+const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${token.value}`})
+async function apiCall(path:string,init:RequestInit={}) {
+ const r=await fetch(`${api}${path}`,{...init,headers:{...headers(),...(init.headers||{})}})
+ if(r.status===401){logout();throw new Error('登录已过期')}
+ if(!r.ok){let m=`请求失败（${r.status}）`;try{m=(await r.json()).message||m}catch{};throw new Error(m)}
+ return r.status===204?null:r.json()
 }
-async function dispatch() {
-  if (!instruction.value.trim() || !tenantId.value || !companyId.value) return
-  const r = await fetch(`${api}/api/v1/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenantId: tenantId.value, companyId: companyId.value, instruction: instruction.value, inputMode: 'Text' }) })
-  if (r.ok) { instruction.value = ''; await loadTasks() }
+async function auth(){
+ busy.value=true;error.value=''
+ try{
+  const path=mode.value==='login'?'/api/v1/auth/login':'/api/v1/auth/register'
+  const body=mode.value==='login'?{email:email.value,password:password.value}:{tenantName:tenantName.value,email:email.value,password:password.value,displayName:displayName.value}
+  const r=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!r.ok){let m='认证失败';try{m=(await r.json()).message||m}catch{};throw new Error(m)}
+  token.value=(await r.json()).accessToken;sessionStorage.setItem('myairpa_token',token.value);await load()
+ }catch(e){error.value=e instanceof Error?e.message:'认证失败'}finally{busy.value=false}
 }
-onMounted(loadTasks)
+function logout(){token.value='';user.value=null;companies.value=[];tasks.value=[];sessionStorage.removeItem('myairpa_token')}
+async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks()])}
+async function loadCompanies(){companies.value=await apiCall('/api/v1/companies');if(!companies.value.some(x=>x.id===companyId.value))companyId.value=companies.value[0]?.id||''}
+async function loadTasks(){tasks.value=await apiCall('/api/v1/tasks')}
+async function createCompany(){try{await apiCall('/api/v1/companies',{method:'POST',body:JSON.stringify({name:companyName.value})});companyName.value='';await loadCompanies()}catch(e){error.value=e instanceof Error?e.message:'创建失败'}}
+async function dispatch(){try{await apiCall('/api/v1/tasks',{method:'POST',body:JSON.stringify({companyId:companyId.value,instruction:instruction.value,inputMode:'Text'})});instruction.value='';await loadTasks()}catch(e){error.value=e instanceof Error?e.message:'派发失败'}}
+onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
 </script>
-
 <template>
-  <div class="shell">
-    <aside class="sidebar">
-      <div class="brand"><div class="brand-icon"><Bot :size="22"/></div><div><b>MyAIRPA</b><small>智能流程自动化</small></div></div>
-      <div class="workspace"><span class="dot"></span> 工作空间 <span class="muted">默认租户</span></div>
-      <div class="nav-label">工作台</div>
-      <button :class="{selected:active==='overview'}" @click="active='overview'"><Activity/>总览</button>
-      <button :class="{selected:active==='tasks'}" @click="active='tasks'"><ClipboardList/>任务中心</button>
-      <button :class="{selected:active==='companies'}" @click="active='companies'"><Building2/>企业与系统</button>
-      <button :class="{selected:active==='flows'}" @click="active='flows'"><Workflow/>自动化能力</button>
-      <button :class="{selected:active==='security'}" @click="active='security'"><ShieldCheck/>认证与安全</button>
-      <div class="sidebar-bottom">AI 驱动 · 人机协同 · 全程可审计</div>
-    </aside>
-    <main class="main">
-      <header><div><span class="eyebrow">AUTOMATION COMMAND CENTER</span><h1>智能自动化工作台</h1><p>用自然语言调度企业系统，让重复工作自动完成。</p></div><div class="avatar">AI</div></header>
-      <section class="hero">
-        <div><span class="pill"><span class="dot"></span> Agent 服务就绪</span><h2>你好，今天有什么任务？</h2><p>描述你想完成的工作，AI 将规划步骤并调用已授权的自动化能力。</p></div>
-        <div class="hero-art"><div class="orb orb1"></div><div class="orb orb2"></div><Bot :size="76" stroke-width="1.1"/></div>
-      </section>
-      <section class="dispatch card">
-        <div class="section-heading"><div><span class="eyebrow">NEW AUTOMATION</span><h3>派发新任务</h3></div><span class="hint">支持文本与语音入口</span></div>
-        <div class="scope"><label>租户 ID <input v-model="tenantId" placeholder="输入租户 ID"/></label><label>企业 ID <input v-model="companyId" placeholder="输入企业 ID"/></label></div>
-        <textarea v-model="instruction" placeholder="例如：登录 A 系统，查询本月社保缴纳记录并下载报表……"></textarea>
-        <div class="composer-foot"><span class="hint"><ShieldCheck :size="15"/> 高风险操作将在执行前请求确认</span><div class="actions"><button class="mic" title="语音入口（待接入 ASR）"><Mic :size="17"/></button><button class="primary" :disabled="!instruction.trim() || !tenantId || !companyId" @click="dispatch"><Plus :size="17"/> 派发任务</button></div></div>
-      </section>
-      <section class="stats">
-        <div class="stat card"><span>任务总数</span><b>{{tasks.length}}</b><small>最近 100 条</small></div>
-        <div class="stat card"><span>执行中</span><b>0</b><small>实时状态待接入</small></div>
-        <div class="stat card"><span>已完成</span><b>0</b><small>等待执行引擎</small></div>
-        <div class="stat card"><span>自动化系统</span><b>0</b><small>A / B / C 插件化</small></div>
-      </section>
-      <section class="card task-panel">
-        <div class="section-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h3>最近任务</h3></div><button class="text-button" @click="loadTasks"><Search :size="15"/>刷新</button></div>
-        <div v-if="tasks.length" class="task-list"><div v-for="t in tasks" :key="t.id" class="task-row"><div class="task-icon"><Workflow/></div><div class="task-info"><b>{{t.instruction}}</b><small>{{t.traceId}} · {{new Date(t.createdAt).toLocaleString()}}</small></div><span class="status">{{t.status}}</span></div></div>
-        <div v-else class="empty"><div class="empty-icon"><ClipboardList :size="25"/></div><b>还没有自动化任务</b><span>派发第一个任务，开始构建你的自动化工作流。</span></div>
-      </section>
-      <footer>MyAIRPASystem · Enterprise AI + RPA Platform <span>安全、可控、可追溯</span></footer>
-    </main>
-  </div>
+<div v-if="!ready" class="auth-shell"><form class="auth-card" @submit.prevent="auth">
+ <div class="brand-icon auth-logo"><Bot :size="25"/></div><span class="eyebrow">MYAIRPA · ENTERPRISE AUTOMATION</span>
+ <h1>{{mode==='login'?'登录工作空间':'创建首个工作空间'}}</h1><p class="auth-subtitle">{{mode==='login'?'使用企业账号继续':'首次注册创建租户和 Owner 管理员'}}</p>
+ <label v-if="mode==='register'">租户名称<input v-model="tenantName" required placeholder="企业/组织名称"/></label>
+ <label v-if="mode==='register'">显示名称<input v-model="displayName" placeholder="管理员姓名"/></label>
+ <label>邮箱<input v-model="email" type="email" required autocomplete="username"/></label>
+ <label>密码<input v-model="password" type="password" required minlength="12" autocomplete="current-password" placeholder="至少 12 位"/></label>
+ <p v-if="error" class="error-text">{{error}}</p><button class="primary auth-submit" :disabled="busy">{{busy?'请稍候…':mode==='login'?'登录':'创建工作空间'}}</button>
+ <button type="button" class="auth-switch" @click="mode=mode==='login'?'register':'login';error=''">{{mode==='login'?'首次使用？创建工作空间':'已有账号？返回登录'}}</button>
+ <small>请勿在此输入 UKey PIN、验证码或第三方系统密码。</small>
+</form></div>
+<div v-else class="shell">
+ <aside class="sidebar"><div class="brand"><div class="brand-icon"><Bot :size="22"/></div><div><b>MyAIRPA</b><small>智能流程自动化</small></div></div>
+ <div class="workspace"><span class="dot"></span>工作空间 <span class="muted">{{user?.role}}</span></div><div class="nav-label">工作台</div>
+ <button :class="{selected:active==='overview'}" @click="active='overview'"><Activity/>总览</button>
+ <button :class="{selected:active==='tasks'}" @click="active='tasks'"><ClipboardList/>任务中心</button>
+ <button :class="{selected:active==='companies'}" @click="active='companies'"><Building2/>企业与系统</button>
+ <div class="sidebar-bottom">AI 驱动 · 人机协同 · 全程可审计</div></aside>
+ <main class="main"><header><div><span class="eyebrow">AUTOMATION COMMAND CENTER</span><h1>智能自动化工作台</h1><p>{{user?.email}} · {{user?.role}}</p></div><button class="logout-button" @click="logout"><LogOut :size="16"/>退出</button></header>
+ <p v-if="error" class="error-banner">{{error}}</p><section class="hero"><div><span class="pill"><span class="dot"></span>已通过身份认证</span><h2>你好，今天有什么任务？</h2><p>描述你想完成的工作，AI 将规划步骤并调用已授权的自动化能力。</p></div><div class="hero-art"><div class="orb orb1"></div><div class="orb orb2"></div><Bot :size="76"/></div></section>
+ <section class="dispatch card"><div class="section-heading"><div><span class="eyebrow">NEW AUTOMATION</span><h3>派发新任务</h3></div><span class="hint">租户范围由服务端身份验证决定</span></div>
+ <div class="scope"><label>目标企业<select v-model="companyId"><option value="" disabled>请选择企业</option><option v-for="c in companies" :key="c.id" :value="c.id">{{c.name}}</option></select></label></div>
+ <textarea v-model="instruction" placeholder="例如：登录 A 系统，查询本月社保缴纳记录并下载报表……"></textarea>
+ <div class="composer-foot"><span class="hint">高风险操作将在执行前请求确认</span><button class="primary" :disabled="!instruction.trim()||!companyId" @click="dispatch"><Plus :size="17"/>派发任务</button></div></section>
+ <section class="stats"><div class="stat card"><span>任务总数</span><b>{{tasks.length}}</b><small>最近 100 条</small></div><div class="stat card"><span>执行中</span><b>{{tasks.filter(t=>t.status==='Running').length}}</b><small>实时状态</small></div><div class="stat card"><span>已完成</span><b>{{tasks.filter(t=>t.status==='Succeeded').length}}</b><small>成功任务</small></div><div class="stat card"><span>企业数量</span><b>{{companies.length}}</b><small>当前租户范围</small></div></section>
+ <section v-if="active==='companies'" class="card task-panel"><div class="section-heading"><h3>企业管理</h3></div><div class="company-create"><input v-model="companyName" placeholder="新企业名称"/><button class="primary" :disabled="!companyName.trim()||!['Owner','Admin'].includes(user?.role||'')" @click="createCompany"><Plus :size="16"/>添加企业</button></div><div v-for="c in companies" :key="c.id" class="task-row"><Building2/><b>{{c.name}}</b></div></section>
+ <section v-else class="card task-panel"><div class="section-heading"><h3>最近任务</h3><button class="text-button" @click="loadTasks"><RefreshCw :size="15"/>刷新</button></div>
+ <div v-if="tasks.length" class="task-list"><div v-for="t in tasks" :key="t.id" class="task-row"><div class="task-icon"><Workflow/></div><div class="task-info"><b>{{t.instruction}}</b><small>{{t.traceId}} · {{new Date(t.createdAt).toLocaleString()}}</small></div><span class="status">{{t.status}}</span></div></div>
+ <div v-else class="empty"><div class="empty-icon"><ClipboardList :size="25"/></div><b>还没有自动化任务</b><span>派发第一个任务，开始构建自动化工作流。</span></div></section>
+ <footer>MyAIRPASystem · Enterprise AI + RPA Platform <span>安全、可控、可追溯</span></footer></main></div>
 </template>
