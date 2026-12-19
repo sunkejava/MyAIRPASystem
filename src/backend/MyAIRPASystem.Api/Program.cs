@@ -20,6 +20,8 @@ if (builder.Configuration.GetValue<bool>("Automation:EnableDryRun"))
 builder.Services.AddHostedService<AutomationWorker>();
 builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddHttpClient<OpenAiCompatibleAgentProvider>();
+builder.Services.AddScoped<IAgentModelProvider>(sp => sp.GetRequiredService<OpenAiCompatibleAgentProvider>());
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32)
     throw new InvalidOperationException("必须配置 Jwt:SigningKey，且至少 32 字节。");
@@ -226,6 +228,7 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
     return Results.Accepted($"/api/v1/tasks/{task.Id}", task);
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 app.MapWorkflowEndpoints();
+app.MapAgentEndpoints();
 app.Run();
 
 public sealed record ConfigureTaskRequest(Guid SystemId);
