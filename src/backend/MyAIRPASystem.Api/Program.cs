@@ -386,24 +386,44 @@ api.MapPost("/users", async (CreateUserRequest request, ClaimsPrincipal principa
     await db.SaveChangesAsync(ct);
     return Results.Created($"/api/v1/users/{user.Id}", new UserSummary(user.Id, user.Email, user.DisplayName, user.Role, user.Enabled, user.CreatedAt));
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
-api.MapPut("/users/{userId:guid}/access", async (Guid userId, UpdateUserAccessRequest request, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
+api.MapPut("/users/{userId:guid}/access", async (Guid userId, UpdateUserAccessRequest request, ClaimsPrincipal principal, AppDbContext db, HttpContext http, CancellationToken ct) =>
 {
     var actorId = principal.GetUserId();
     if (userId == actorId) return Results.Conflict(new { message = "不能通过此接口修改自己的角色或启用状态。" });
+    await using var transaction = await db.Database.BeginTransactionAsync(ct);
     var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.TenantId == principal.GetTenantId(), ct);
     if (user is null) return Results.NotFound();
     if (user.Role == "Owner") return Results.Conflict(new { message = "租户 Owner 账号受保护，不能通过成员管理接口修改。" });
     var role = request.Role?.Trim();
     if (role is not ("Admin" or "Operator" or "Viewer"))
         return Results.BadRequest(new { message = "角色仅允许 Admin、Operator、Viewer。" });
+
+    var accessChanged = !string.Equals(user.Role, role, StringComparison.Ordinal) || user.Enabled != request.Enabled;
     user.Role = role;
     user.Enabled = request.Enabled;
+    var revokedSessions = 0;
+    if (accessChanged)
+    {
+        var now = DateTime.UtcNow;
+        revokedSessions = await db.RefreshTokens
+            .Where(x => x.UserId == user.Id && x.RevokedAt == null)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(x => x.RevokedAt, now)
+                .SetProperty(x => x.RevokedByIp, http.Connection.RemoteIpAddress?.ToString()), ct);
+    }
     db.AuditEvents.Add(new AuditEvent
     {
         TenantId = user.TenantId, ActorUserId = actorId, Action = "user.access_updated",
         ResourceType = "User", ResourceId = user.Id.ToString()
     });
+    if (revokedSessions > 0)
+        db.AuditEvents.Add(new AuditEvent
+        {
+            TenantId = user.TenantId, ActorUserId = actorId, Action = "auth.sessions_revoked_by_user_access_change",
+            ResourceType = "User", ResourceId = user.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString()
+        });
     await db.SaveChangesAsync(ct);
+    await transaction.CommitAsync(ct);
     return Results.Ok(new UserSummary(user.Id, user.Email, user.DisplayName, user.Role, user.Enabled, user.CreatedAt));
 }).RequireAuthorization(policy => policy.RequireRole("Owner"));
 api.MapGet("/audit", async (ClaimsPrincipal principal, AppDbContext db, int? take, CancellationToken ct) =>
