@@ -1,0 +1,115 @@
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using MyAIRPASystem.Api.Data;
+
+namespace MyAIRPASystem.Api.Services;
+
+public sealed record RefreshTokenRotation(AppUser User, string RefreshToken);
+
+public interface IRefreshTokenService
+{
+    Task<string> IssueAsync(AppUser user, string? ipAddress, CancellationToken cancellationToken);
+    Task<RefreshTokenRotation?> RotateAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken);
+    Task RevokeAsync(string presentedToken, Guid userId, string? ipAddress, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Opaque, single-use refresh tokens. Only SHA-256 hashes are persisted.
+/// Reuse of a revoked token revokes all still-active refresh tokens for that user.
+/// </summary>
+public sealed class RefreshTokenService(AppDbContext db, IConfiguration configuration) : IRefreshTokenService
+{
+    public async Task<string> IssueAsync(AppUser user, string? ipAddress, CancellationToken cancellationToken)
+    {
+        var token = CreateOpaqueToken();
+        db.RefreshTokens.Add(CreateRecord(user.Id, token, ipAddress));
+        await db.SaveChangesAsync(cancellationToken);
+        return token;
+    }
+
+    public async Task<RefreshTokenRotation?> RotateAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken)
+    {
+        if (presentedToken.Length > 512) return null;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var hash = Hash(presentedToken);
+        var stored = await db.RefreshTokens.SingleOrDefaultAsync(x => x.TokenHash == hash, cancellationToken);
+        if (stored is null) return null;
+
+        var now = DateTime.UtcNow;
+        if (stored.RevokedAt is not null)
+        {
+            await RevokeAllActiveAsync(stored.UserId, ipAddress, now, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+        if (stored.ExpiresAt <= now)
+        {
+            stored.RevokedAt = now;
+            stored.RevokedByIp = ipAddress;
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+
+        var user = await db.Users.SingleOrDefaultAsync(x => x.Id == stored.UserId && x.Enabled, cancellationToken);
+        if (user is null)
+        {
+            stored.RevokedAt = now;
+            stored.RevokedByIp = ipAddress;
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+
+        var replacement = CreateOpaqueToken();
+        var replacementHash = Hash(replacement);
+        stored.RevokedAt = now;
+        stored.RevokedByIp = ipAddress;
+        stored.ReplacedByTokenHash = replacementHash;
+        db.RefreshTokens.Add(CreateRecord(user.Id, replacement, ipAddress));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new RefreshTokenRotation(user, replacement);
+    }
+
+    public async Task RevokeAsync(string presentedToken, Guid userId, string? ipAddress, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(presentedToken) || presentedToken.Length > 512) return;
+        var hash = Hash(presentedToken);
+        var stored = await db.RefreshTokens.SingleOrDefaultAsync(
+            x => x.TokenHash == hash && x.UserId == userId && x.RevokedAt == null, cancellationToken);
+        if (stored is null) return;
+        stored.RevokedAt = DateTime.UtcNow;
+        stored.RevokedByIp = ipAddress;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task RevokeAllActiveAsync(Guid userId, string? ipAddress, DateTime now, CancellationToken cancellationToken)
+    {
+        await db.RefreshTokens.Where(x => x.UserId == userId && x.RevokedAt == null)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(x => x.RevokedAt, now)
+                .SetProperty(x => x.RevokedByIp, ipAddress), cancellationToken);
+    }
+
+    private RefreshToken CreateRecord(Guid userId, string token, string? ipAddress)
+    {
+        var days = int.TryParse(configuration["RefreshToken:ExpiresDays"], out var configuredDays)
+            ? Math.Clamp(configuredDays, 1, 90) : 30;
+        return new RefreshToken
+        {
+            UserId = userId,
+            TokenHash = Hash(token),
+            CreatedByIp = ipAddress,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(days)
+        };
+    }
+
+    private static string CreateOpaqueToken() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(64))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static string Hash(string token) =>
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
+}
