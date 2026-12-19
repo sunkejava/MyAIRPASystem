@@ -17,15 +17,17 @@
 - [x] Manual authentication challenge lifecycle (expiry, resolve, cancel) with audit records
 - [x] Explicit task approval request/decision lifecycle (approval is opt-in per task; policy-driven automatic gating remains open)
 - [x] Vault credential references store metadata/URI references only, never secret values
-- [ ] Complete audit coverage for all sensitive mutations and immutable audit policy
+- [x] Audit records for tenant/user, company, system, task, approval, authentication challenge and credential-reference mutations
+- [x] SQLite append-only triggers prevent audit event UPDATE/DELETE
+- [ ] Extend equivalent append-only enforcement to production database providers
 - [ ] Formal EF Core migrations and upgrade tests (current SQLite compatibility DDL is an interim bridge)
-- [ ] Integration tests for cross-tenant access, role enforcement, login and registration
+- [x] Integration tests for tenant isolation, cross-tenant system creation, role enforcement, registration and login
 - [ ] Production secret management, refresh/revocation and rate limiting
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 
 ## P2 — Automation runtime (planned)
 - [x] SQLite-backed queue polling and atomic queued-task claiming via BackgroundService
-- [x] Task lifecycle state fields and WaitingForConfiguration state
+- [x] Task lifecycle state fields, WaitingForConfiguration and lease metadata
 - [x] Exponential retry, manual retry, queued-task cancellation and expired worker-lease recovery (running-task cooperative cancellation remains open)
 - [x] Adapter SDK contract, capability registry and adapter discovery API
 - [x] Explicit opt-in dry-run adapter (no external side effects)
@@ -60,8 +62,9 @@
 ## P6 — Frontend and operations (in progress)
 - [x] JWT login/register screen and tenant-scoped task workspace
 - [x] Company listing/creation and task dispatch UI
-- [ ] System/adapter management UI
-- [ ] Task detail, approval and human handoff screens
+- [x] System/adapter management UI
+- [x] Approval and authentication challenge center; task retry/cancel/approval controls
+- [ ] Full task detail and live human handoff screens
 - [ ] Audit, user/role and authentication challenge management UI
 - [ ] Voice interaction and realtime progress UI
 
