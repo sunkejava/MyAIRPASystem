@@ -26,14 +26,22 @@ public sealed class PasswordService : IPasswordService
         } catch (FormatException) { return false; }
     }
 }
-public interface ITokenService { TokenResponse Create(AppUser user, string? refreshToken = null); }
+public interface ITokenService { TokenResponse Create(AppUser user, string? refreshToken = null, Guid? sessionFamilyId = null); }
 public sealed class TokenService(IConfiguration configuration, IJwtSigningKeyRing keyRing) : ITokenService
 {
-    public TokenResponse Create(AppUser user, string? refreshToken = null)
+    public TokenResponse Create(AppUser user, string? refreshToken = null, Guid? sessionFamilyId = null)
     {
         var issuer = configuration["Jwt:Issuer"] ?? "MyAIRPASystem"; var audience = configuration["Jwt:Audience"] ?? "MyAIRPASystem.Client";
         var expires = DateTime.UtcNow.AddMinutes(int.TryParse(configuration["Jwt:ExpiresMinutes"], out var minutes) ? Math.Clamp(minutes, 5, 1440) : 60);
-        var claims = new[] { new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(ClaimTypes.Email, user.Email), new Claim("tenant_id", user.TenantId.ToString()), new Claim(ClaimTypes.Role, user.Role), new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")) };
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(ClaimTypes.Email, user.Email),
+            new("tenant_id", user.TenantId.ToString()),
+            new(ClaimTypes.Role, user.Role),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N"))
+        };
+        if (sessionFamilyId.HasValue) claims.Add(new Claim("sid", sessionFamilyId.Value.ToString("D")));
         var credentials = new SigningCredentials(keyRing.ActiveKey, SecurityAlgorithms.HmacSha256);
         var jwt = new JwtSecurityToken(issuer, audience, claims, expires: expires, signingCredentials: credentials);
         jwt.Header["kid"] = keyRing.ActiveKeyId;
