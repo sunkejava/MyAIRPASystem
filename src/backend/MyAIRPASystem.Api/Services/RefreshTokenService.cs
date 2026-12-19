@@ -10,7 +10,7 @@ public interface IRefreshTokenService
 {
     Task<string> IssueAsync(AppUser user, string? ipAddress, CancellationToken cancellationToken);
     Task<RefreshTokenRotation?> RotateAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken);
-    Task RevokeAsync(string presentedToken, Guid userId, string? ipAddress, CancellationToken cancellationToken);
+    Task RevokeAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -79,16 +79,16 @@ public sealed class RefreshTokenService(AppDbContext db, IConfiguration configur
         return new RefreshTokenRotation(user, replacement);
     }
 
-    public async Task RevokeAsync(string presentedToken, Guid userId, string? ipAddress, CancellationToken cancellationToken)
+    public async Task RevokeAsync(string presentedToken, string? ipAddress, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(presentedToken) || presentedToken.Length > 512) return;
         var hash = Hash(presentedToken);
         var stored = await db.RefreshTokens.SingleOrDefaultAsync(
-            x => x.TokenHash == hash && x.UserId == userId && x.RevokedAt == null, cancellationToken);
+            x => x.TokenHash == hash && x.RevokedAt == null, cancellationToken);
         if (stored is null) return;
         stored.RevokedAt = DateTime.UtcNow;
         stored.RevokedByIp = ipAddress;
-        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == stored.UserId, cancellationToken);
         if (user is not null)
             db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.refresh_token_revoked", ResourceType = "RefreshTokenFamily", ResourceId = stored.FamilyId.ToString(), IpAddress = ipAddress });
         await db.SaveChangesAsync(cancellationToken);
