@@ -11,25 +11,29 @@ public sealed class OpenAiCompatibleAgentProvider : IAgentModelProvider
     private readonly ILogger<OpenAiCompatibleAgentProvider> _logger;
     private readonly Uri? _endpoint;
     private readonly string _model;
+    private readonly string _key;
     private readonly string? _apiKey;
 
-    public OpenAiCompatibleAgentProvider(HttpClient httpClient, IConfiguration configuration, ILogger<OpenAiCompatibleAgentProvider> logger)
+    public OpenAiCompatibleAgentProvider(HttpClient httpClient, IConfiguration configuration, ILogger<OpenAiCompatibleAgentProvider> logger, string sectionName = "Agent")
     {
         _httpClient = httpClient;
         _logger = logger;
-        _model = configuration["Agent:Model"] ?? "qwen3.8-27b";
-        _apiKey = configuration["Agent:ApiKey"];
-        var baseUrl = configuration["Agent:BaseUrl"];
+        _key = configuration[$"{sectionName}:Key"] ??
+            (sectionName == "Agent" ? "openai-compatible-primary" : sectionName.Replace(':', '-').ToLowerInvariant());
+        _model = configuration[$"{sectionName}:Model"] ?? configuration["Agent:Model"] ?? "qwen3.8-27b";
+        _apiKey = configuration[$"{sectionName}:ApiKey"];
+        var baseUrl = configuration[$"{sectionName}:BaseUrl"];
         if (string.IsNullOrWhiteSpace(baseUrl)) return;
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) ||
             !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
             throw new InvalidOperationException("Agent:BaseUrl 必须使用 HTTPS；仅允许通过 HTTP 访问本机回环地址。");
         _endpoint = new Uri(uri.AbsoluteUri.TrimEnd('/') + "/", UriKind.Absolute);
-        var timeout = configuration.GetValue<int?>("Agent:TimeoutSeconds") ?? 60;
+        var timeout = configuration.GetValue<int?>($"{sectionName}:TimeoutSeconds") ??
+            configuration.GetValue<int?>("Agent:TimeoutSeconds") ?? 60;
         _httpClient.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeout, 5, 180));
     }
 
-    public string Key => "openai-compatible";
+    public string Key => _key;
     public bool IsConfigured => _endpoint is not null;
 
     public async Task<AgentResponse> CompleteAsync(AgentRequest request, CancellationToken cancellationToken)
