@@ -57,13 +57,14 @@
 - [x] QR, image/slider, TOTP and manual challenge types supported by generic provider contract
 - [x] Windows CurrentUser certificate-store enumeration and approval-gated RSA challenge signing
 - [ ] Vendor CSP/KSP compatibility matrix, SM2/SM3 and certificate-chain validation
-- [x] Tenant-scoped credential reference metadata API (vault backend and secret resolution remain open)
+- [x] Tenant-scoped credential reference metadata API and runtime secret resolver (environment, mounted-file and HashiCorp Vault KV v2 providers; other cloud providers remain open)
 
 ## P4 — Voice and agent (planned)
 - [x] Speech-to-text provider contract and OpenAI-compatible audio transcription adapter (final result; provider-specific streaming partials remain open)
 - [x] Text-to-speech provider contract and OpenAI-compatible audio synthesis adapter
 - [x] Tenant-scoped LLM structured plan generation endpoint
-- [ ] Intent extraction, plan persistence and plan-to-task UX hardening
+- [x] Tenant-scoped AgentPlan persistence, JSON/risk validation, 24-hour expiry and approval-gated task creation
+- [ ] Intent extraction and plan-to-task frontend UX hardening
 - [x] Task-level approval gates and tenant-scoped SignalR progress push
 - [x] Agent model provider contract
 - [x] OpenAI-compatible HTTP provider and tenant-scoped plan-only API (no tool execution)
@@ -72,7 +73,7 @@
 ## P5 — Enterprise integrations (planned)
 - [ ] Tenant-configurable enterprise system adapters (A/B/C)
 - [x] Tenant-scoped adapter configuration API, secret-field rejection and Vault credential-reference ownership checks; configuration is passed to adapter execution context
-- [ ] Vault provider integration and secret resolution for credential references
+- [x] Environment/mounted-file/HashiCorp Vault KV v2 credential resolution; Azure/AWS/GCP/1Password providers remain open
 - [ ] Safe login, query, form submission and report download workflows
 
 ## P6 — Frontend and operations (in progress)
