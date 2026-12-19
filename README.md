@@ -164,5 +164,6 @@ Windows 构建会按条件引入 FlaUI UIA3；Linux/Docker 构建不会携带 Wi
 
     $env:Desktop__EnableUIA = "true"
     $env:Desktop__AllowedProcessNames__0 = "notepad"
+    $env:Desktop__AllowedProcessPaths__0 = "C:\\Windows\\System32\\notepad.exe"
 
-在企业系统配置中选择 AdapterKey=windows-uia。执行计划需要指定 processName、AutomationId/Name 目标和 actions。执行器只附加到白名单中已经运行的进程，不会自行启动任意程序；密码类字段禁止普通填充，高风险操作必须审批。Windows 服务若运行在 Session 0，通常无法操作用户桌面，请使用交互式 Worker 会话。
+在企业系统配置中选择 AdapterKey=windows-uia。执行计划需要指定 processName、AutomationId/Name 目标和 actions。执行器同时校验进程名、唯一运行实例和可执行文件绝对路径，只附加到白名单中已经运行的进程，不会自行启动任意程序；密码类字段禁止普通填充，高风险操作必须审批。Windows 服务若运行在 Session 0，通常无法操作用户桌面，请使用交互式 Worker 会话。
