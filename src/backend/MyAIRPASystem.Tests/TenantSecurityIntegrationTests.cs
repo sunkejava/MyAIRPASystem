@@ -370,6 +370,84 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task OnlyTenantOwnerCanChangeMemberRoleAndDisableAccounts()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerA = await RegisterAsync(client, "User Admin Tenant A", "user-admin-a@example.test");
+        var ownerB = await RegisterAsync(client, "User Admin Tenant B", "user-admin-b@example.test");
+
+        async Task<Guid> CreateMember(string email, string role)
+        {
+            using var create = new HttpRequestMessage(HttpMethod.Post, "/api/v1/users")
+            {
+                Content = JsonContent.Create(new { email, password = "a-long-test-password-123", displayName = email, role })
+            };
+            create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+            var response = await client.SendAsync(create);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return json.RootElement.GetProperty("id").GetGuid();
+        }
+
+        var operatorId = await CreateMember("managed-operator@example.test", "Operator");
+        var adminId = await CreateMember("managed-admin@example.test", "Admin");
+
+        var adminLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email = "managed-admin@example.test",
+            password = "a-long-test-password-123"
+        });
+        adminLogin.EnsureSuccessStatusCode();
+        using var adminJson = JsonDocument.Parse(await adminLogin.Content.ReadAsStringAsync());
+        var adminToken = adminJson.RootElement.GetProperty("accessToken").GetString()!;
+
+        using var adminAttempt = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{operatorId}/access")
+        {
+            Content = JsonContent.Create(new { role = "Viewer", enabled = false })
+        };
+        adminAttempt.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(adminAttempt)).StatusCode);
+
+        using var selfAttempt = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{Guid.Parse(System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new { userId = Guid.Empty })).RootElement.GetProperty("userId").GetString() ?? Guid.Empty.ToString())}/access");
+        selfAttempt.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        // The owner's identity is obtained from the authenticated /me endpoint rather than inferred from registration data.
+        using var me = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        me.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        using var meJson = JsonDocument.Parse(await (await client.SendAsync(me)).Content.ReadAsStringAsync());
+        var ownerId = meJson.RootElement.GetProperty("userId").GetGuid();
+        selfAttempt.RequestUri = new Uri($"/api/v1/users/{ownerId}/access", UriKind.Relative);
+        selfAttempt.Content = JsonContent.Create(new { role = "Viewer", enabled = false });
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(selfAttempt)).StatusCode);
+
+        using var foreignAttempt = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{operatorId}/access")
+        {
+            Content = JsonContent.Create(new { role = "Viewer", enabled = false })
+        };
+        foreignAttempt.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerB);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(foreignAttempt)).StatusCode);
+
+        using var ownerUpdate = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/users/{operatorId}/access")
+        {
+            Content = JsonContent.Create(new { role = "Viewer", enabled = false })
+        };
+        ownerUpdate.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var updated = await client.SendAsync(ownerUpdate);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        using var updatedJson = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+        Assert.Equal("Viewer", updatedJson.RootElement.GetProperty("role").GetString());
+        Assert.False(updatedJson.RootElement.GetProperty("enabled").GetBoolean());
+
+        var disabledLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email = "managed-operator@example.test",
+            password = "a-long-test-password-123"
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, disabledLogin.StatusCode);
+        Assert.NotEqual(Guid.Empty, adminId);
+    }
+
+    [Fact]
     public async Task UserCanListAndRevokeOnlyTheirOwnRefreshTokenSessionFamilies()
     {
         using var factory = new ApiFactory();
