@@ -1,5 +1,7 @@
 using System.Text.Json;
 using MyAIRPASystem.Api.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace MyAIRPASystem.Tests;
@@ -44,4 +46,33 @@ public sealed class AutomationAdapterTests
 
         Assert.Throws<ArgumentException>(() => new AutomationAdapterRegistry(adapters));
     }
+    [Fact]
+    public void AgentProviderRejectsNonLoopbackPlainHttpEndpoints()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Agent:BaseUrl"] = "http://model.example.com/v1"
+            }).Build();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            new OpenAiCompatibleAgentProvider(new HttpClient(), configuration, NullLogger<OpenAiCompatibleAgentProvider>.Instance));
+    }
+
+    [Fact]
+    public void AgentProviderAcceptsLoopbackHttpForLocalModels()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Agent:BaseUrl"] = "http://127.0.0.1:8888/v1",
+                ["Agent:Model"] = "local-test-model"
+            }).Build();
+
+        var provider = new OpenAiCompatibleAgentProvider(new HttpClient(), configuration, NullLogger<OpenAiCompatibleAgentProvider>.Instance);
+
+        Assert.True(provider.IsConfigured);
+        Assert.Equal("openai-compatible", provider.Key);
+    }
+
 }
