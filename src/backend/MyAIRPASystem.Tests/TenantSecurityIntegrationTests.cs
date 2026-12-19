@@ -267,6 +267,38 @@ public sealed class TenantSecurityIntegrationTests
         Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(secretConfiguration)).StatusCode);
     }
 
+    [Fact]
+    public async Task TaskCancellationIsTenantScopedAndCancelsAwaitingApprovalTask()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerA = await RegisterAsync(client, "Cancel Tenant A", "cancel-a@example.test");
+        var ownerB = await RegisterAsync(client, "Cancel Tenant B", "cancel-b@example.test");
+        var companyA = await CreateCompanyAsync(client, ownerA, "Cancel Company A");
+
+        using var createTask = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tasks")
+        {
+            Content = JsonContent.Create(new { companyId = companyA, instruction = "高风险申报", requiresApproval = true })
+        };
+        createTask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var created = await client.SendAsync(createTask);
+        Assert.Equal(HttpStatusCode.Accepted, created.StatusCode);
+        using var taskJson = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var taskId = taskJson.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal("AwaitingApproval", taskJson.RootElement.GetProperty("status").GetString());
+
+        using var crossTenantCancel = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/tasks/{taskId}/cancel");
+        crossTenantCancel.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerB);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(crossTenantCancel)).StatusCode);
+
+        using var cancel = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/tasks/{taskId}/cancel");
+        cancel.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var cancelled = await client.SendAsync(cancel);
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+        using var cancelledJson = JsonDocument.Parse(await cancelled.Content.ReadAsStringAsync());
+        Assert.Equal("Cancelled", cancelledJson.RootElement.GetProperty("status").GetString());
+    }
+
     private static async Task<Guid> CreateCompanyAsync(HttpClient client, string token, string name)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies") { Content = JsonContent.Create(new { name }) };
