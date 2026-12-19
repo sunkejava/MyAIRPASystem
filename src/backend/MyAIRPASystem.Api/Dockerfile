@@ -9,7 +9,9 @@ WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_ENVIRONMENT=Production
 COPY --from=build /app/publish .
-RUN mkdir -p /app/data /app/artifacts && chown -R $APP_UID:$APP_UID /app
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/data /app/artifacts && chown -R $APP_UID:$APP_UID /app
 USER $APP_UID
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD curl -fsS http://localhost:8080/health/ready || exit 1
 ENTRYPOINT ["dotnet", "MyAIRPASystem.Api.dll"]
