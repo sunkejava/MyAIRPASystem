@@ -125,6 +125,7 @@ public static class WorkflowEndpoints
 
         api.MapPost("/tasks/{taskId:guid}/cancel", async (Guid taskId, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var tenantId = principal.GetTenantId();
             var task = await db.AutomationTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, ct);
             if (task is null) return Results.NotFound();
@@ -156,9 +157,10 @@ public static class WorkflowEndpoints
                 approval.DecidedByUserId = principal.GetUserId();
             }
 
-            await TaskCheckpointWriter.AppendAsync(db, task, running ? "CancellationRequested" : "CancelledBeforeExecution", task.Status, null, ct);
             db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "task.cancel_requested", ResourceType = "AutomationTask", ResourceId = task.Id.ToString() });
+            await TaskCheckpointWriter.AppendAsync(db, task, running ? "CancellationRequested" : "CancelledBeforeExecution", task.Status, null, ct);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return running ? Results.Accepted($"/api/v1/tasks/{task.Id}", task) : Results.Ok(task);
         }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 
