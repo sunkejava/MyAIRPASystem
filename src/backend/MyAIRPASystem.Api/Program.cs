@@ -27,6 +27,7 @@ if (builder.Configuration.GetValue<bool>("Browser:EnablePlaywright") &&
 builder.Services.AddHostedService<AutomationWorker>();
 builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 builder.Services.AddHttpClient<OpenAiCompatibleAgentProvider>();
 builder.Services.AddScoped<IAgentModelProvider>(sp => sp.GetRequiredService<OpenAiCompatibleAgentProvider>());
 builder.Services.AddHttpClient<ISpeechToTextProvider, OpenAiCompatibleSpeechProvider>();
@@ -152,7 +153,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "MyAIRPASystem.Api" }));
 
 var auth = app.MapGroup("/api/v1/auth");
-auth.MapPost("/register", async (RegisterRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, HttpContext http, CancellationToken ct) =>
+auth.MapPost("/register", async (RegisterRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.TenantName) || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 12)
         return Results.BadRequest(new { message = "租户名称、邮箱必填，密码至少 12 位" });
@@ -164,9 +165,10 @@ auth.MapPost("/register", async (RegisterRequest request, AppDbContext db, IPass
     db.Tenants.Add(tenant); db.Users.Add(user);
     db.AuditEvents.Add(new AuditEvent { TenantId = tenant.Id, ActorUserId = user.Id, Action = "auth.register", ResourceType = "Tenant", ResourceId = tenant.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
     await db.SaveChangesAsync(ct);
-    return Results.Ok(tokens.Create(user));
+    var refreshToken = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
+    return Results.Ok(tokens.Create(user, refreshToken));
 }).RequireRateLimiting("auth-register");
-auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, HttpContext http, CancellationToken ct) =>
+auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password)) return Results.BadRequest(new { message = "邮箱和密码不能为空" });
     var email = request.Email.Trim().ToUpperInvariant();
@@ -175,10 +177,25 @@ auth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordSe
     user.LastLoginAt = DateTime.UtcNow;
     db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.login", ResourceType = "User", ResourceId = user.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
     await db.SaveChangesAsync(ct);
-    return Results.Ok(tokens.Create(user));
+    var refreshToken = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
+    return Results.Ok(tokens.Create(user, refreshToken));
+}).RequireRateLimiting("auth-login");
+auth.MapPost("/refresh", async (RefreshRequest request, AppDbContext db, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.BadRequest(new { message = "RefreshToken 不能为空。" });
+    var rotated = await refreshTokens.RotateAsync(request.RefreshToken, http.Connection.RemoteIpAddress?.ToString(), ct);
+    if (rotated is null) return Results.Unauthorized();
+    return Results.Ok(tokens.Create(rotated.User, rotated.RefreshToken));
 }).RequireRateLimiting("auth-login");
 
+
 var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapPost("/auth/logout", async (RefreshRequest request, ClaimsPrincipal principal, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.BadRequest(new { message = "RefreshToken 不能为空。" });
+    await refreshTokens.RevokeAsync(request.RefreshToken, principal.GetUserId(), http.Connection.RemoteIpAddress?.ToString(), ct);
+    return Results.NoContent();
+}).RequireAuthorization();
 api.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { userId = user.FindFirstValue(ClaimTypes.NameIdentifier), tenantId = user.FindFirstValue("tenant_id"), email = user.FindFirstValue(ClaimTypes.Email), role = user.FindFirstValue(ClaimTypes.Role) }));
 api.MapGet("/users", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Users.AsNoTracking().Where(x => x.TenantId == principal.GetTenantId())
@@ -328,6 +345,7 @@ public sealed record UserSummary(Guid Id, string Email, string DisplayName, stri
 public sealed record CreateUserRequest(string Email, string Password, string? DisplayName, string? Role);
 public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
 public sealed record LoginRequest(string Email, string Password);
+public sealed record RefreshRequest(string RefreshToken);
 public sealed record CreateCompanyRequest(string Name, string? Code);
 public sealed record CreateSystemRequest(Guid CompanyId, string Name, string? Code, string AdapterKey);
 public sealed record UpdateSystemConfigurationRequest(string ConfigurationJson);
