@@ -227,3 +227,8 @@ Worker 会从适配器结果中的受控证据引用登记截图等产物元数�
 ## 适配器凭据解析
 
 适配器执行上下文提供可选 ICredentialResolver。解析时必须使用服务端上下文中的 TenantId/CompanyId/SystemId 和 CredentialReferenceId；凭据值仅以可释放的 SecretValue 返回，禁止写日志、结果 JSON 或任务检查点。内置 environment（env://变量名）和 mounted-file（file:///相对路径，根目录 Secrets:MountedFilesRoot，默认 /run/secrets）提供方；云端 Vault URI 目前仅支持保存引用元数据，必须安装相应 provider 后才能实际解析。
+
+
+### HashiCorp Vault KV v2
+
+已内置 HashiCorp Vault KV v2 provider。配置 `Secrets:HashicorpVault:Address`（生产必须 HTTPS）、`TokenEnvironmentVariable`（默认 `VAULT_TOKEN`）或 `TokenFile`，可选配置 Namespace。凭据引用示例：`VaultProvider=hashicorp-vault`，`SecretReference=vault://secret/tenant/company/portal/password`。服务端仅读取指定字段，限制响应大小为 1 MiB，并且不会记录 Vault Token。
