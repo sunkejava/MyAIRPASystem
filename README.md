@@ -232,3 +232,8 @@ Worker 会从适配器结果中的受控证据引用登记截图等产物元数�
 ### HashiCorp Vault KV v2
 
 已内置 HashiCorp Vault KV v2 provider。配置 `Secrets:HashicorpVault:Address`（生产必须 HTTPS）、`TokenEnvironmentVariable`（默认 `VAULT_TOKEN`）或 `TokenFile`，可选配置 Namespace。凭据引用示例：`VaultProvider=hashicorp-vault`，`SecretReference=vault://secret/tenant/company/portal/password`。服务端仅读取指定字段，限制响应大小为 1 MiB，并且不会记录 Vault Token。
+
+
+## Agent 计划持久化与审批
+
+`POST /api/v1/agent/plan` 会校验模型输出的结构化 JSON、动作风险、Windows 进程白名单和敏感字段，并将计划保存 24 小时。可通过 `GET /api/v1/agent/plans` 与 `GET /api/v1/agent/plans/{planId}` 查看。`POST /api/v1/agent/plans/{planId}/tasks` 将计划转换为 `AwaitingApproval` 任务并创建待审批记录；不会自动执行。必须由有权限的人员显式审批后，Worker 才能领取任务。
