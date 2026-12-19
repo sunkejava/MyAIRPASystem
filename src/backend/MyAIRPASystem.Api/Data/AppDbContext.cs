@@ -27,6 +27,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<TaskApproval>().HasIndex(x => new { x.TenantId, x.TaskId, x.Status });
         b.Entity<CredentialReference>().HasIndex(x => new { x.TenantId, x.CompanyId, x.Name }).IsUnique();
         b.Entity<RefreshToken>().HasIndex(x => x.TokenHash).IsUnique();
+        b.Entity<RefreshToken>().HasIndex(x => new { x.FamilyId, x.RevokedAt });
         b.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAt });
         b.Entity<RefreshToken>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
