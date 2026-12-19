@@ -1,30 +1,39 @@
 # MyAIRPASystem
 
-面向企业的多租户 AI + RPA 自动化平台。当前仓库为可运行的 MVP 起始骨架，采用 .NET 10 + Vue 3。
+面向企业的多租户 AI + RPA 自动化平台，采用 .NET 10 + Vue 3。
 
 ## 目标能力
-- 租户 -> 企业 -> 自动化系统（A/B/C）三级管理模型
-- 语音/文本派单、任务确认、任务状态跟踪
-- Agent 规划与工具注册接口（模型供应商可插拔）
-- Playwright / Windows UIA / OCR / USB Key 等执行适配器扩展点
-- 登录、表单申报、查询、报表下载等任务类型
-- 短信、邮箱、图片验证码、滑块、扫码、UKey/CA、人工接管等认证挑战扩展点
-- 审计事件、TraceId、截图/附件引用
-- RBAC 与租户边界
-
-## 仓库结构
-- `src/backend`: .NET 10 Web API，模块化分层
-- `src/frontend`: Vue 3 + TypeScript + Vite
-- `docs`: 架构、领域模型、安全及扩展指南
+- 租户 -> 企业 -> 自动化系统三级管理
+- 文本/语音派单、任务审批、任务状态跟踪
+- Agent 规划与工具注册、模型供应商可插拔
+- Playwright / Windows UIA / OCR / USB Key 等执行扩展
+- 登录、表单申报、查询、报表下载
+- 短信、邮箱、验证码、扫码、UKey/CA 与人工接管认证流程
+- TraceId、审计、RBAC 和租户隔离
 
 ## 本地启动
+
 ### Backend
-```bash
+先配置 JWT 签名密钥（至少 32 字节，不要提交到 Git）：
+
+PowerShell:
+```powershell
+$env:Jwt__SigningKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+```
+
+然后执行：
+```powershell
 cd src/backend
 dotnet restore
 dotnet run --project MyAIRPASystem.Api
 ```
-默认监听地址由 ASP.NET Core 输出；Swagger 在开发环境启用。
+
+首次注册接口只允许创建系统中的第一个 Owner：POST /api/v1/auth/register
+```json
+{ "tenantName": "示例租户", "email": "owner@example.com", "password": "至少12位的强密码", "displayName": "系统所有者" }
+```
+
+后续登录：POST /api/v1/auth/login，请求体为 JSON：{ "email": "...", "password": "..." }。除 /health、注册和登录外，API 均要求 Bearer Token。企业、系统、任务数据的租户边界来自已验证 JWT，不接受客户端指定 TenantId。Owner/Admin 可通过 /api/v1/users 管理本租户用户。
 
 ### Frontend
 ```bash
@@ -33,5 +42,10 @@ npm install
 npm run dev
 ```
 
+默认前端 API 地址为 http://localhost:5000，可通过 VITE_API_BASE_URL 覆盖。
+
+## 当前实现边界
+仓库按 P1-P7 路线持续交付。任务目前仍处于入队/运行时建设阶段；未配置的短信、CA/UKey、语音和模型服务不会被假报为已连接。SQLite 启动时执行兼容性幂等升级；生产部署应使用受控密钥、正式迁移流程、TLS、备份和外部密钥管理。
+
 ## 安全原则
-认证挑战采用合规的用户授权/人工接管流程，不绕过 MFA、验证码或 CA 安全控制。敏感凭据必须使用密钥管理服务加密保存，日志不得记录密码、验证码、私钥或完整令牌。生产环境须配置真实身份认证、持久化数据库、队列和密钥管理服务。
+不绕过 MFA、验证码或 CA 安全控制。密码使用 PBKDF2 哈希；JWT 签名密钥必须通过环境变量或密钥管理服务注入。日志不得记录密码、验证码、私钥或完整令牌。首次注册仅开放给空库的第一个 Owner；后续用户由本租户 Owner/Admin 创建。
