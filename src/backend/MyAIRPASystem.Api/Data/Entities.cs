@@ -1,0 +1,6 @@
+namespace MyAIRPASystem.Api.Data;
+
+public sealed class Tenant { public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = ""; public string Code { get; set; } = ""; public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow; }
+public sealed class Company { public Guid Id { get; set; } = Guid.NewGuid(); public Guid TenantId { get; set; } public string Name { get; set; } = ""; public string Code { get; set; } = ""; public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow; }
+public sealed class AutomationSystem { public Guid Id { get; set; } = Guid.NewGuid(); public Guid CompanyId { get; set; } public string Name { get; set; } = ""; public string Code { get; set; } = ""; public string AdapterKey { get; set; } = ""; public bool Enabled { get; set; } = true; }
+public sealed class AutomationTask { public Guid Id { get; set; } = Guid.NewGuid(); public Guid TenantId { get; set; } public Guid CompanyId { get; set; } public Guid? SystemId { get; set; } public string Instruction { get; set; } = ""; public string InputMode { get; set; } = "Text"; public string Status { get; set; } = "Queued"; public string TraceId { get; set; } = Guid.NewGuid().ToString("N"); public string? ResultJson { get; set; } public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow; }
