@@ -22,6 +22,8 @@ builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddHttpClient<OpenAiCompatibleAgentProvider>();
 builder.Services.AddScoped<IAgentModelProvider>(sp => sp.GetRequiredService<OpenAiCompatibleAgentProvider>());
+builder.Services.AddHttpClient<ISpeechToTextProvider, OpenAiCompatibleSpeechProvider>();
+builder.Services.AddHttpClient<ITextToSpeechProvider, OpenAiCompatibleSpeechProvider>();
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32)
     throw new InvalidOperationException("必须配置 Jwt:SigningKey，且至少 32 字节。");
@@ -229,6 +231,7 @@ api.MapPost("/tasks", async (CreateTaskRequest request, ClaimsPrincipal principa
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin", "Operator"));
 app.MapWorkflowEndpoints();
 app.MapAgentEndpoints();
+app.MapVoiceEndpoints();
 app.Run();
 
 public sealed record ConfigureTaskRequest(Guid SystemId);
