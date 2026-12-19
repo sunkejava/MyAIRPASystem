@@ -35,6 +35,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<RevokedAccessToken>().HasKey(x => x.TokenId);
         b.Entity<RevokedAccessToken>().HasIndex(x => x.ExpiresAt);
         b.Entity<RevokedAccessToken>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<AutomationTaskCheckpoint>().ToTable("AutomationTaskCheckpoints");
+        b.Entity<AutomationTaskCheckpoint>().HasOne<AutomationTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<AutomationTaskCheckpoint>().HasIndex(x => new { x.TaskId, x.Sequence }).IsUnique();
         b.Entity<AutomationTaskCheckpoint>().HasIndex(x => new { x.TenantId, x.TaskId, x.CreatedAt });
     }
