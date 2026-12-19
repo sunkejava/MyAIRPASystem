@@ -52,7 +52,8 @@
 - [ ] Intent extraction and structured task plan
 - [ ] Approval gates and SignalR progress
 - [x] Agent model provider contract
-- [ ] Model/provider routing and local model support
+- [x] OpenAI-compatible HTTP provider and tenant-scoped plan-only API (no tool execution)
+- [ ] Multi-provider routing, local model health checks and provider failover
 
 ## P5 — Enterprise integrations (planned)
 - [ ] Tenant-configurable enterprise system adapters (A/B/C)
