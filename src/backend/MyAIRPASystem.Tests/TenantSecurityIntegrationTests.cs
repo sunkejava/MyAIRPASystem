@@ -821,7 +821,10 @@ public sealed class TenantSecurityIntegrationTests
             {
                 if (_useTwoWorkers)
                 {
-                    services.RemoveAll<IHostedService>();
+                    foreach (var descriptor in services
+                        .Where(x => x.ServiceType == typeof(IHostedService) && x.ImplementationType == typeof(AutomationWorker))
+                        .ToArray())
+                        services.Remove(descriptor);
                     services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<AutomationWorker>(sp));
                     services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<AutomationWorker>(sp));
                 }
