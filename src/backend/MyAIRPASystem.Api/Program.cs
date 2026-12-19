@@ -2,7 +2,6 @@ using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
-using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -50,16 +49,19 @@ if (builder.Configuration.GetValue<bool>("Desktop:EnableUIA") &&
     builder.Services.AddSingleton<IAutomationSystemAdapter, WindowsDesktopAutomationAdapter>();
 }
 #endif
-var signingKey = builder.Configuration["Jwt:SigningKey"];
-if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32)
-    throw new InvalidOperationException("必须配置 Jwt:SigningKey，且至少 32 字节。");
+var signingKeyRing = new JwtSigningKeyRing(builder.Configuration);
+builder.Services.AddSingleton<IJwtSigningKeyRing>(signingKeyRing);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true, ValidIssuer = builder.Configuration["Jwt:Issuer"] ?? "MyAIRPASystem",
         ValidateAudience = true, ValidAudience = builder.Configuration["Jwt:Audience"] ?? "MyAIRPASystem.Client",
-        ValidateIssuerSigningKey = true, IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = signingKeyRing.ActiveKey,
+        IssuerSigningKeyResolver = (_, _, keyId, _) => signingKeyRing.ValidationKeys
+            .Where(key => string.IsNullOrEmpty(keyId) || string.Equals(key.KeyId, keyId, StringComparison.Ordinal))
+            .ToArray(),
         ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30),
         NameClaimType = ClaimTypes.NameIdentifier, RoleClaimType = ClaimTypes.Role
     };
