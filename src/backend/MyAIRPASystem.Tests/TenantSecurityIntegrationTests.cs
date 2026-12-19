@@ -373,6 +373,49 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task AuditFiltersAreTenantScopedAndValidateDateRange()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var ownerA = await RegisterAsync(client, "Audit Filter Tenant A", "audit-filter-a@example.test");
+        var ownerB = await RegisterAsync(client, "Audit Filter Tenant B", "audit-filter-b@example.test");
+
+        using var create = new HttpRequestMessage(HttpMethod.Post, "/api/v1/users")
+        {
+            Content = JsonContent.Create(new
+            {
+                email = "audit-filter-member@example.test",
+                password = "a-long-test-password-123",
+                displayName = "Audit Filter Member",
+                role = "Viewer"
+            })
+        };
+        create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(create)).StatusCode);
+
+        using var filtered = new HttpRequestMessage(HttpMethod.Get, "/api/v1/audit?action=user.create&resourceType=User&take=20");
+        filtered.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        var filteredResponse = await client.SendAsync(filtered);
+        filteredResponse.EnsureSuccessStatusCode();
+        using var filteredJson = JsonDocument.Parse(await filteredResponse.Content.ReadAsStringAsync());
+        var eventItem = Assert.Single(filteredJson.RootElement.EnumerateArray());
+        Assert.Equal("user.create", eventItem.GetProperty("action").GetString());
+        Assert.Equal("User", eventItem.GetProperty("resourceType").GetString());
+
+        using var foreign = new HttpRequestMessage(HttpMethod.Get, "/api/v1/audit?action=user.create&resourceType=User&take=20");
+        foreign.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerB);
+        var foreignResponse = await client.SendAsync(foreign);
+        foreignResponse.EnsureSuccessStatusCode();
+        using var foreignJson = JsonDocument.Parse(await foreignResponse.Content.ReadAsStringAsync());
+        Assert.Empty(foreignJson.RootElement.EnumerateArray());
+
+        using var invalidRange = new HttpRequestMessage(HttpMethod.Get,
+            "/api/v1/audit?fromUtc=2026-12-20T00%3A00%3A00Z&toUtc=2026-12-19T00%3A00%3A00Z");
+        invalidRange.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ownerA);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(invalidRange)).StatusCode);
+    }
+
+    [Fact]
     public async Task OnlyTenantOwnerCanChangeMemberRoleAndDisableAccounts()
     {
         using var factory = new ApiFactory();
