@@ -74,8 +74,34 @@ public sealed class AutomationWorker(
 
             try
             {
-                var result = await adapter.ExecuteAsync(
-                    new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction, await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Approved", ct), system.ConfigurationJson), ct);
+                AutomationExecutionResult result;
+                using var executionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                using var monitorCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var cancellationMonitor = MonitorCancellationAsync(task.Id, task.TenantId, executionCts, monitorCts.Token);
+                try
+                {
+                    result = await adapter.ExecuteAsync(
+                        new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction,
+                            await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Approved", ct),
+                            system.ConfigurationJson), executionCts.Token);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested && executionCts.IsCancellationRequested)
+                {
+                    await db.Entry(task).ReloadAsync(ct);
+                    task.Status = "Cancelled";
+                    task.CompletedAt = DateTime.UtcNow;
+                    task.LeaseExpiresAt = null;
+                    task.LastError = "任务已按用户请求取消。";
+                    await db.SaveChangesAsync(ct);
+                    await PublishTaskUpdateAsync(task, ct);
+                    continue;
+                }
+                finally
+                {
+                    monitorCts.Cancel();
+                    try { await cancellationMonitor; }
+                    catch (OperationCanceledException) when (monitorCts.IsCancellationRequested) { }
+                }
                 task.Status = result.Status is "Succeeded" or "WaitingForHuman" or "AwaitingApproval" or "Failed" ? result.Status : "Failed";
                 task.ResultJson = result.ResultJson;
                 task.LastError = result.Error;
@@ -115,6 +141,23 @@ public sealed class AutomationWorker(
             }
             await db.SaveChangesAsync(ct);
             await PublishTaskUpdateAsync(task, ct);
+        }
+    }
+
+    private async Task MonitorCancellationAsync(Guid taskId, Guid tenantId, CancellationTokenSource executionCts, CancellationToken monitorToken)
+    {
+        while (!monitorToken.IsCancellationRequested)
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var requested = await db.AutomationTasks.AsNoTracking()
+                .AnyAsync(x => x.Id == taskId && x.TenantId == tenantId && x.CancelRequestedAt != null, monitorToken);
+            if (requested)
+            {
+                executionCts.Cancel();
+                return;
+            }
+            await Task.Delay(TimeSpan.FromSeconds(1), monitorToken);
         }
     }
 
