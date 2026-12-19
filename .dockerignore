@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/bin
+**/obj
+.git
+.github
+.env
+.env.*
+!.env.example
+**/*.db
+**/artifacts
+**/logs
