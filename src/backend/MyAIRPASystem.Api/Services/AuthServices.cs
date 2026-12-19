@@ -36,7 +36,7 @@ public sealed class TokenService(IConfiguration configuration, IJwtSigningKeyRin
         var claims = new[] { new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(ClaimTypes.Email, user.Email), new Claim("tenant_id", user.TenantId.ToString()), new Claim(ClaimTypes.Role, user.Role), new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")) };
         var credentials = new SigningCredentials(keyRing.ActiveKey, SecurityAlgorithms.HmacSha256);
         var jwt = new JwtSecurityToken(issuer, audience, claims, expires: expires, signingCredentials: credentials);
-        jwt.Header[JwtRegisteredClaimNames.Kid] = keyRing.ActiveKeyId;
+        jwt.Header["kid"] = keyRing.ActiveKeyId;
         return new TokenResponse(new JwtSecurityTokenHandler().WriteToken(jwt), expires, user.Id, user.TenantId, user.Email, user.DisplayName, user.Role, refreshToken);
     }
 }
