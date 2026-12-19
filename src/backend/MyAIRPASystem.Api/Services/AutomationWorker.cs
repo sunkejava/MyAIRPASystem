@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using MyAIRPASystem.Api;
 using MyAIRPASystem.Api.Data;
 
 namespace MyAIRPASystem.Api.Services;
@@ -6,6 +8,7 @@ namespace MyAIRPASystem.Api.Services;
 public sealed class AutomationWorker(
     IServiceScopeFactory scopeFactory,
     IAutomationAdapterRegistry adapters,
+    IHubContext<TaskHub> hubContext,
     ILogger<AutomationWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -44,6 +47,7 @@ public sealed class AutomationWorker(
             if (claimed == 0) continue;
 
             var task = await db.AutomationTasks.SingleAsync(x => x.Id == id, ct);
+            await PublishTaskUpdateAsync(task, ct);
             if (!task.SystemId.HasValue)
             {
                 task.Status = "WaitingForConfiguration";
@@ -51,6 +55,7 @@ public sealed class AutomationWorker(
                 task.StartedAt = null;
                 task.LeaseExpiresAt = null;
                 await db.SaveChangesAsync(ct);
+                await PublishTaskUpdateAsync(task, ct);
                 continue;
             }
 
@@ -63,6 +68,7 @@ public sealed class AutomationWorker(
                 task.CompletedAt = DateTime.UtcNow;
                 task.LeaseExpiresAt = null;
                 await db.SaveChangesAsync(ct);
+                await PublishTaskUpdateAsync(task, ct);
                 continue;
             }
 
@@ -108,8 +114,18 @@ public sealed class AutomationWorker(
                 }
             }
             await db.SaveChangesAsync(ct);
+            await PublishTaskUpdateAsync(task, ct);
         }
     }
+
+    private Task PublishTaskUpdateAsync(AutomationTask task, CancellationToken ct) =>
+        hubContext.Clients.Group(TaskHub.GroupName(task.TenantId)).SendAsync("taskUpdated", new
+        {
+            taskId = task.Id,
+            task.Status,
+            task.TraceId,
+            updatedAt = DateTime.UtcNow
+        }, ct);
 
     private static async Task RecoverExpiredLeasesAsync(AppDbContext db, CancellationToken ct)
     {
