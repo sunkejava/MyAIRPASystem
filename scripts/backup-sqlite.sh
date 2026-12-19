@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
-timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+timestamp="$(date -u +%Y%m%dT%H%M%SZ)-$"
 mkdir -p backups
 container_file="/app/data/backup-${timestamp}.db"
 output_file="backups/myairpa-${timestamp}.db"
