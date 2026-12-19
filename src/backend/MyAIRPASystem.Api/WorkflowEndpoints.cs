@@ -228,7 +228,10 @@ public static class WorkflowEndpoints
                 !new[] { "vault", "azure-keyvault", "aws-secretsmanager", "op", "1password", "gcp-secretmanager", "env", "file" }.Contains(secretUri.Scheme, StringComparer.OrdinalIgnoreCase) ||
                 !string.IsNullOrEmpty(secretUri.UserInfo) || !string.IsNullOrEmpty(secretUri.Query) ||
                 !string.IsNullOrEmpty(secretUri.Fragment) || request.SecretReference.Length > 500)
-                return Results.BadRequest(new { message = "SecretReference 必须是受支持的外部 Vault URI，不能包含 userinfo、query 或 fragment；禁止提交明文密码、PIN、验证码或密钥" });
+                return Results.BadRequest(new { message = "SecretReference 必须是受支持的 Vault URI，不能包含 userinfo、query 或 fragment；禁止提交明文密码、PIN、验证码或密钥" });
+            if ((request.VaultProvider.Equals("environment", StringComparison.OrdinalIgnoreCase) && !secretUri.Scheme.Equals("env", StringComparison.OrdinalIgnoreCase)) ||
+                (request.VaultProvider.Equals("mounted-file", StringComparison.OrdinalIgnoreCase) && !secretUri.Scheme.Equals("file", StringComparison.OrdinalIgnoreCase)))
+                return Results.BadRequest(new { message = "environment 提供方必须使用 env://，mounted-file 提供方必须使用 file:///。" });
             if (!await db.Companies.AnyAsync(x => x.Id == request.CompanyId && x.TenantId == tenantId, ct)) return Results.NotFound(new { message = "企业不存在" });
             if (request.SystemId.HasValue && !await db.Systems.AnyAsync(x => x.Id == request.SystemId && x.CompanyId == request.CompanyId, ct))
                 return Results.BadRequest(new { message = "系统不属于指定企业" });
