@@ -204,6 +204,7 @@ public static class WorkflowEndpoints
             var item = new CredentialReference { TenantId = tenantId, CompanyId = request.CompanyId, SystemId = request.SystemId,
                 Name = request.Name.Trim(), CredentialType = request.CredentialType.Trim(), VaultProvider = request.VaultProvider.Trim(), SecretReference = request.SecretReference.Trim() };
             db.CredentialReferences.Add(item);
+            db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "credential_reference.created", ResourceType = "CredentialReference", ResourceId = item.Id.ToString() });
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/v1/credential-references/{item.Id}",
                 new CredentialReferenceSummary(item.Id, item.CompanyId, item.SystemId, item.Name, item.CredentialType, item.VaultProvider, item.Enabled, item.CreatedAt));
