@@ -74,4 +74,4 @@
 - [ ] Tenant isolation/security regression suite (beyond adapter unit coverage)
 - [ ] Deployment, backup, restore, upgrade and operations docs
 - [x] CI build gate and backend unit-test stage
-- [ ] Release process and deployment automation
+- [ ] Production TLS/reverse-proxy hardening, backup/restore drills and release automation
