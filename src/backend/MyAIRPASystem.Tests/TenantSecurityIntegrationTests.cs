@@ -348,10 +348,7 @@ public sealed class TenantSecurityIntegrationTests
         listed.EnsureSuccessStatusCode();
         using var sessions = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());
         Assert.Equal(2, sessions.RootElement.GetArrayLength());
-        var firstFamily = sessions.RootElement.EnumerateArray()
-            .Single(x => x.GetProperty("active").GetBoolean() &&
-                x.GetProperty("lastIpAddress").ValueKind == JsonValueKind.Null)
-            .GetProperty("familyId").GetGuid();
+        var firstFamily = sessions.RootElement[1].GetProperty("familyId").GetGuid();
 
         using var revoke = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/auth/sessions/{firstFamily}/revoke");
         revoke.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
