@@ -90,10 +90,11 @@ public sealed class AutomationWorker(
                 var cancellationMonitor = MonitorCancellationAsync(task.Id, task.TenantId, leaseId, executionCts, monitorCts.Token);
                 try
                 {
+                    var credentialResolver = scope.ServiceProvider.GetRequiredService<ICredentialResolver>();
                     result = await adapter.ExecuteAsync(
                         new AutomationExecutionContext(task.TenantId, task.CompanyId, system.Id, task.Id, task.TraceId, task.Instruction,
                             await db.TaskApprovals.AnyAsync(x => x.TaskId == task.Id && x.TenantId == task.TenantId && x.Status == "Approved", ct),
-                            system.ConfigurationJson), executionCts.Token);
+                            system.ConfigurationJson, credentialResolver), executionCts.Token);
                     executionCts.Token.ThrowIfCancellationRequested();
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && executionCts.IsCancellationRequested)
