@@ -82,3 +82,14 @@ npm run dev
     cd src/frontend && npm install && npm run build
 
 GitHub Actions 会执行后端构建、单元/集成测试和前端 TypeScript/Vite 构建。
+
+## AI 任务规划（可选）
+
+可配置 OpenAI-compatible 模型服务（本地 llama.cpp 或兼容 API）：
+
+PowerShell:
+    $env:Agent__BaseUrl = "http://127.0.0.1:PORT/v1"
+    $env:Agent__Model = "your-local-model"
+    # 如果服务要求认证，再设置 Agent__ApiKey；不要写入 appsettings.json 或提交到 Git。
+
+POST /api/v1/agent/plan 接收 CompanyId、可选 SystemId 和 Instruction，只返回结构化执行计划，不会自动执行任何步骤。远程模型地址必须使用 HTTPS；HTTP 仅允许本机回环地址。模型输出是不可信数据，后续执行前仍须做能力校验、审批和人工认证。
