@@ -13,7 +13,8 @@ const user=ref<User|null>(null),companies=ref<Company[]>([]),systems=ref<System[
 const email=ref(''),password=ref(''),tenantName=ref(''),displayName=ref(''),companyName=ref('')
 const instruction=ref(''),companyId=ref(''),systemId=ref(''),systemName=ref(''),adapterKey=ref('dry-run'),mode=ref<'login'|'register'>('login'),busy=ref(false),error=ref(''),active=ref('overview')
 const ready=computed(()=>!!token.value&&!!user.value)
-const recording=ref(false)\nconst requiresApproval=ref(false)
+const recording=ref(false)
+const requiresApproval=ref(false)
 let recorder:MediaRecorder|null=null
 let audioChunks:Blob[]=[]
 const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${token.value}`})
