@@ -36,8 +36,21 @@ builder.Services.AddHttpClient("hashicorp-vault", client => client.Timeout = Tim
 builder.Services.AddSingleton<ISecretVaultProvider, HashicorpVaultSecretProvider>();
 builder.Services.AddSingleton<ISecretVaultProviderRegistry, SecretVaultProviderRegistry>();
 builder.Services.AddScoped<ICredentialResolver, CredentialResolver>();
-builder.Services.AddHttpClient<OpenAiCompatibleAgentProvider>();
-builder.Services.AddScoped<IAgentModelProvider>(sp => sp.GetRequiredService<OpenAiCompatibleAgentProvider>());
+builder.Services.AddHttpClient("agent-primary");
+builder.Services.AddHttpClient("agent-fallback");
+builder.Services.AddSingleton<IAgentModelProvider>(sp =>
+{
+    var factory = sp.GetRequiredService<IHttpClientFactory>();
+    return new OpenAiCompatibleAgentProvider(factory.CreateClient("agent-primary"),
+        sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<OpenAiCompatibleAgentProvider>>(), "Agent");
+});
+builder.Services.AddSingleton<IAgentModelProvider>(sp =>
+{
+    var factory = sp.GetRequiredService<IHttpClientFactory>();
+    return new OpenAiCompatibleAgentProvider(factory.CreateClient("agent-fallback"),
+        sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<OpenAiCompatibleAgentProvider>>(), "Agent:Fallback");
+});
+builder.Services.AddSingleton<IAgentModelRouter, AgentModelRouter>();
 builder.Services.AddHttpClient<ISpeechToTextProvider, OpenAiCompatibleSpeechProvider>();
 builder.Services.AddHttpClient<ITextToSpeechProvider, OpenAiCompatibleSpeechProvider>();
 if (OperatingSystem.IsWindows())
