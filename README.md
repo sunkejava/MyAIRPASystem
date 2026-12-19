@@ -169,3 +169,8 @@ Windows 构建会按条件引入 FlaUI UIA3；Linux/Docker 构建不会携带 Wi
 在企业系统配置中选择 AdapterKey=windows-uia。执行计划需要指定 processName、AutomationId/Name 目标和 actions。执行器同时校验进程名、唯一运行实例和可执行文件绝对路径，只附加到白名单中已经运行的进程，不会自行启动任意程序；密码类字段禁止普通填充，高风险操作必须审批。Windows 服务若运行在 Session 0，通常无法操作用户桌面，请使用交互式 Worker 会话。
 
 数据库升级和回滚约束见 [docs/DATABASE-MIGRATIONS.md](docs/DATABASE-MIGRATIONS.md)。当前只支持 SQLite 的幂等增量升级；上线前必须备份，暂不支持 PostgreSQL/MySQL。
+
+
+## SQLite backup and restore
+
+Use scripts/sqlite_backup.py for online-consistent SQLite backups. It uses the SQLite backup API (safe while the database is active), verifies the snapshot with PRAGMA integrity_check, applies local retention, and supports guarded restore with an automatic pre-restore copy. See docs/BACKUP-RESTORE.md. Back up the artifacts volume separately; the database backup does not include screenshots or downloaded reports.
