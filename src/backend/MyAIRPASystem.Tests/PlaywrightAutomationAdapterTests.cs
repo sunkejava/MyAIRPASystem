@@ -55,6 +55,33 @@ public sealed class PlaywrightAutomationAdapterTests
     }
 
     [Fact]
+    public async Task ApprovedPlanWritesDurableObserveActVerifyCheckpointStages()
+    {
+        var browser = new FakeBrowser();
+        var checkpoints = new RecordingCheckpointSink();
+        var adapter = new PlaywrightAutomationAdapter(browser, NullLogger<PlaywrightAutomationAdapter>.Instance);
+        const string plan = """
+            {
+              "actions": [
+                { "action": "navigate", "target": "https://portal.example.test", "risk": "low" },
+                { "action": "click", "target": "button.refresh", "risk": "low" }
+              ],
+              "expectedOutcome": "提交成功"
+            }
+            """;
+
+        var result = await adapter.ExecuteAsync(
+            CreateContext(approved: true) with { Instruction = plan, CheckpointSink = checkpoints },
+            CancellationToken.None);
+
+        Assert.Equal("Succeeded", result.Status);
+        Assert.Equal(
+            new[] { "BrowserPlanValidated", "BrowserActionStarted", "BrowserActionCompleted", "BrowserActionStarted", "BrowserActionCompleted", "BrowserObserved", "BrowserVerification" },
+            checkpoints.Records.Select(x => x.Stage));
+        Assert.All(checkpoints.Records, record => Assert.False(string.IsNullOrWhiteSpace(record.Status)));
+    }
+
+    [Fact]
     public async Task ApprovedPlanExecutesAndVerifiesExpectedOutcome()
     {
         var browser = new FakeBrowser();
@@ -80,6 +107,17 @@ public sealed class PlaywrightAutomationAdapterTests
 
     private static AutomationExecutionContext CreateContext(bool approved) =>
         new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "test-trace", "{}", approved);
+
+    private sealed class RecordingCheckpointSink : IExecutionCheckpointSink
+    {
+        public List<(string Stage, string Status)> Records { get; } = [];
+
+        public Task AppendAsync(Guid tenantId, Guid taskId, string stage, string status, string? payload, CancellationToken cancellationToken)
+        {
+            Records.Add((stage, status));
+            return Task.CompletedTask;
+        }
+    }
 
     private sealed class FakeBrowser : IBrowserSessionExecutor
     {
