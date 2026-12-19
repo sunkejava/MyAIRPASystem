@@ -49,6 +49,7 @@ public sealed class AutomationWorker(
             if (claimed == 0) continue;
 
             var task = await db.AutomationTasks.SingleAsync(x => x.Id == id, ct);
+            if (task.LeaseId != leaseId || task.Status != "Running") continue;
             await TaskCheckpointWriter.AppendAsync(db, task, "ExecutionStarted", "Running", null, ct);
             await db.SaveChangesAsync(ct);
             await PublishTaskUpdateAsync(task, ct);
