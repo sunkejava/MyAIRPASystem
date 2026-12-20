@@ -53,6 +53,7 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 - 普通 fill 禁止 password、PIN、OTP、验证码、secret、token、certificate 等敏感字段；这些认证必须由独立认证提供方或人工接管。
 - submit、显式高风险动作和检测到的 submit 按钮必须有任务审批记录；审批通过后执行上下文才会带 Approved=true。
 - 任务结束时关闭 Browser Context；截图以租户/任务路径保存在 artifacts 目录。
+- 产物下载在同一个已打开文件句柄上验证文件大小与 SHA-256，再将该句柄交给 HTTP 响应，避免校验后按路径重新打开导致的替换窗口；不匹配或文件不可读时拒绝下载并记录完整性失败审计事件。
 - 适配器接受 JSON actions 计划；模型生成的计划仍是不可信数据，不能绕过 allowlist、字段检查或审批。
 
 ## 实时任务状态
