@@ -92,3 +92,14 @@ Branch: main
 
 - Follow-up test-host DI fix: register the blocking adapter as a concrete singleton and expose the same instance through IAutomationSystemAdapter so the test can observe cancellation; commit `3a14ff5e1a4ae00ddc8d376bede709964a0a669e`.
 - CI run #449 (`3a14ff5e1a4ae00ddc8d376bede709964a0a669e`) is queued. Earlier run #446 tests the first version of the new cancellation test and may not include this DI correction. Validate #449, not just #446, before accepting the test.
+
+## 2026-12-20 — Artifact download integrity enforcement
+
+- Re-read README, ROADMAP, ARCHITECTURE and this execution log at the start of the run; reviewed latest main code and workflow status.
+- Latest previously verified baseline: commit `e268e7ae947c67e1c9cef540c224ffd6b993c7c5`, CI run #517 (GitHub run ID `50451172520`), all five jobs green: backend, frontend, Windows desktop, containers and SQLite backup tool.
+- P2 security hardening: artifact downloads now open the file once, verify its registered byte length and SHA-256 on that same open stream using constant-time digest comparison, rewind the verified stream and return that stream to ASP.NET rather than reopening the path. Missing, oversized, malformed-hash or tampered artifacts are refused with HTTP 409 and an `artifact.integrity_check_failed` audit event. Cancellation disposes the open stream and propagates.
+- Added regression coverage for valid bytes, post-registration tampering, size mismatch and malformed SHA-256 metadata.
+- Code commits: `690a174cd0e96d4470282689d2459ef42fd67c3b`, `2502c633c6ba2b1bbf2534a0b1f16b68c5941df0`, `282abe0adbe55109edb9015c8d3eee602a7b6f43`, `9db373d7e19c21269b8270be6e45888f3bee8e27`, `3cee0a43c45bfda9bff23ffc62473fa3553a2da7`. Documentation commits: `1f0394bc33c6b538b56b429ac52729f8b94be405`, `688dd19abc9f2a9bbb5bc9ebb39597a91a39a8a4`, `2cc89dfb670097c8dfc10bbaf177e6b3c5331c43`.
+- Verification: CI run #525 (GitHub run ID `50580364963`) was queued on commit `2cc89dfb670097c8dfc10bbaf177e6b3c5331c43`; all five jobs were queued at last observation. Do not mark this item accepted until the complete run is green and failed logs (if any) are resolved.
+- Remaining limitations: filesystem permissions and host-level storage integrity remain operational responsibilities; this change detects tampering at download time but does not add object storage, malware scanning or backup replication.
+- Exact next task: poll CI #525; inspect and fix any failed backend/Windows/frontend/container/backup job before continuing. Once green, prioritize the P1 opt-in HttpOnly refresh-cookie + CSRF profile with same-origin deployment guidance and integration tests, preserving existing bearer/body-token clients. Continue to leave PostgreSQL/MySQL and managed cloud secret providers open until implemented and CI-tested.
