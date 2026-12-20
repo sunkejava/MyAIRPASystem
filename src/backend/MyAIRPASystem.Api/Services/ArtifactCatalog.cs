@@ -108,6 +108,11 @@ public static class ArtifactCatalog
             stream.Position = 0;
             return stream;
         }
+        catch (OperationCanceledException)
+        {
+            if (stream is not null) await stream.DisposeAsync();
+            throw;
+        }
         catch (FileNotFoundException) { if (stream is not null) await stream.DisposeAsync(); return null; }
         catch (DirectoryNotFoundException) { if (stream is not null) await stream.DisposeAsync(); return null; }
         catch (IOException) { if (stream is not null) await stream.DisposeAsync(); return null; }
