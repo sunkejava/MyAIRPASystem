@@ -361,9 +361,24 @@ api.MapGet("/tasks/{taskId:guid}/artifacts/{artifactId:guid}", async (Guid taskI
         .SingleOrDefaultAsync(x => x.Id == artifactId && x.TaskId == taskId && x.TenantId == tenantId, ct);
     if (artifact is null || !ArtifactCatalog.TryResolvePath(configuration["Browser:ArtifactsPath"] ?? "artifacts/browser", artifact, out var path))
         return Results.NotFound();
+
+    // Hash the same open file handle that is returned to the client, avoiding a
+    // path re-open between verification and download.
+    var stream = await ArtifactCatalog.OpenVerifiedReadAsync(artifact, path, ct);
+    if (stream is null)
+    {
+        db.AuditEvents.Add(new AuditEvent
+        {
+            TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "artifact.integrity_check_failed",
+            ResourceType = "AutomationArtifact", ResourceId = artifact.Id.ToString()
+        });
+        await db.SaveChangesAsync(ct);
+        return Results.Conflict(new { message = "Artifact is unavailable or failed its integrity check." });
+    }
+
     db.AuditEvents.Add(new AuditEvent { TenantId = tenantId, ActorUserId = principal.GetUserId(), Action = "artifact.downloaded", ResourceType = "AutomationArtifact", ResourceId = artifact.Id.ToString() });
     await db.SaveChangesAsync(ct);
-    return Results.File(path, artifact.ContentType, artifact.FileName);
+    return Results.File(stream, artifact.ContentType, artifact.FileName, enableRangeProcessing: false);
 }).RequireAuthorization();
 api.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { userId = user.FindFirstValue(ClaimTypes.NameIdentifier), tenantId = user.FindFirstValue("tenant_id"), email = user.FindFirstValue(ClaimTypes.Email), role = user.FindFirstValue(ClaimTypes.Role) }));
 api.MapGet("/users", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
