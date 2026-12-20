@@ -86,6 +86,31 @@ public static class ArtifactCatalog
         return expired.Count(x => db.Entry(x).State == EntityState.Detached);
     }
 
+    public static async Task<bool> VerifyIntegrityAsync(
+        AutomationArtifact artifact,
+        string path,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length <= 0 || info.Length > MaxArtifactBytes || info.Length != artifact.SizeBytes)
+                return false;
+            if (artifact.Sha256.Length != 64) return false;
+            byte[] expected;
+            try { expected = Convert.FromHexString(artifact.Sha256); }
+            catch (FormatException) { return false; }
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                bufferSize: 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var actual = await SHA256.HashDataAsync(stream, cancellationToken);
+            return CryptographicOperations.FixedTimeEquals(expected, actual);
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     public static bool TryResolvePath(string artifactRoot, AutomationArtifact artifact, out string path) =>
         TryBuildPath(artifactRoot, artifact.TenantId, artifact.TaskId, artifact.StorageKey, out path);
 
