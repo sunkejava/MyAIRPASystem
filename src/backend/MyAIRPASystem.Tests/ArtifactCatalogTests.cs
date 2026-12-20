@@ -75,6 +75,43 @@ public sealed class ArtifactCatalogTests
     }
 
     [Fact]
+    public async Task DownloadVerificationReturnsOnlyTheExactRegisteredBytes()
+    {
+        using var temp = new TemporaryDirectory();
+        var tenantId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var directory = Path.Combine(temp.Path, tenantId.ToString("N"), taskId.ToString("N"));
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, "evidence.txt");
+        var original = System.Text.Encoding.UTF8.GetBytes("verified evidence");
+        await File.WriteAllBytesAsync(file, original);
+        var artifact = new AutomationArtifact
+        {
+            TenantId = tenantId, TaskId = taskId, FileName = "evidence.txt",
+            StorageKey = $"{tenantId:N}/{taskId:N}/evidence.txt", SizeBytes = original.Length,
+            Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(original))
+        };
+
+        var verified = await ArtifactCatalog.OpenVerifiedReadAsync(artifact, file, CancellationToken.None);
+        Assert.NotNull(verified);
+        await using (verified)
+        {
+            using var output = new MemoryStream();
+            await verified!.CopyToAsync(output);
+            Assert.Equal(original, output.ToArray());
+        }
+
+        await File.WriteAllTextAsync(file, "tampered evidence");
+        Assert.Null(await ArtifactCatalog.OpenVerifiedReadAsync(artifact, file, CancellationToken.None));
+        await File.WriteAllBytesAsync(file, original);
+        artifact.SizeBytes++;
+        Assert.Null(await ArtifactCatalog.OpenVerifiedReadAsync(artifact, file, CancellationToken.None));
+        artifact.SizeBytes = original.Length;
+        artifact.Sha256 = "not-a-sha256";
+        Assert.Null(await ArtifactCatalog.OpenVerifiedReadAsync(artifact, file, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task RetentionDeletesExpiredFilesAndMetadata()
     {
         using var temp = new TemporaryDirectory();
