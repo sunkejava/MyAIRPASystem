@@ -86,29 +86,38 @@ public static class ArtifactCatalog
         return expired.Count(x => db.Entry(x).State == EntityState.Detached);
     }
 
-    public static async Task<bool> VerifyIntegrityAsync(
+    public static async Task<FileStream?> OpenVerifiedReadAsync(
         AutomationArtifact artifact,
         string path,
         CancellationToken cancellationToken)
     {
+        FileStream? stream = null;
         try
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length <= 0 || info.Length > MaxArtifactBytes || info.Length != artifact.SizeBytes)
-                return false;
-            if (artifact.Sha256.Length != 64) return false;
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                bufferSize: 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (stream.Length <= 0 || stream.Length > MaxArtifactBytes || stream.Length != artifact.SizeBytes ||
+                artifact.Sha256.Length != 64)
+                return await DisposeAndReturnNullAsync(stream);
             byte[] expected;
             try { expected = Convert.FromHexString(artifact.Sha256); }
-            catch (FormatException) { return false; }
-            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
-                bufferSize: 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            catch (FormatException) { return await DisposeAndReturnNullAsync(stream); }
             var actual = await SHA256.HashDataAsync(stream, cancellationToken);
-            return CryptographicOperations.FixedTimeEquals(expected, actual);
+            if (!CryptographicOperations.FixedTimeEquals(expected, actual))
+                return await DisposeAndReturnNullAsync(stream);
+            stream.Position = 0;
+            return stream;
         }
-        catch (FileNotFoundException) { return false; }
-        catch (DirectoryNotFoundException) { return false; }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (FileNotFoundException) { if (stream is not null) await stream.DisposeAsync(); return null; }
+        catch (DirectoryNotFoundException) { if (stream is not null) await stream.DisposeAsync(); return null; }
+        catch (IOException) { if (stream is not null) await stream.DisposeAsync(); return null; }
+        catch (UnauthorizedAccessException) { if (stream is not null) await stream.DisposeAsync(); return null; }
+    }
+
+    private static async Task<FileStream?> DisposeAndReturnNullAsync(FileStream stream)
+    {
+        await stream.DisposeAsync();
+        return null;
     }
 
     public static bool TryResolvePath(string artifactRoot, AutomationArtifact artifact, out string path) =>
