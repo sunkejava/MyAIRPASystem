@@ -103,3 +103,27 @@ Branch: main
 - Verification: CI run #525 (GitHub run ID `50580364963`) was queued on commit `2cc89dfb670097c8dfc10bbaf177e6b3c5331c43`; all five jobs were queued at last observation. Do not mark this item accepted until the complete run is green and failed logs (if any) are resolved.
 - Remaining limitations: filesystem permissions and host-level storage integrity remain operational responsibilities; this change detects tampering at download time but does not add object storage, malware scanning or backup replication.
 - Exact next task: poll CI #525; inspect and fix any failed backend/Windows/frontend/container/backup job before continuing. Once green, prioritize the P1 opt-in HttpOnly refresh-cookie + CSRF profile with same-origin deployment guidance and integration tests, preserving existing bearer/body-token clients. Continue to leave PostgreSQL/MySQL and managed cloud secret providers open until implemented and CI-tested.
+
+
+## Automation run — 2026-12-21 (Asia/Shanghai)
+
+### Repository and CI re-validation
+- Re-read README.md, docs/ROADMAP.md, docs/ARCHITECTURE.md and this execution log from the current default branch before continuing.
+- Latest code commit at start of run: `880f0f59c6867def2c3556cffd292b000edaec35`.
+- Latest push workflow for that commit: GitHub Actions Run ID `50580388142`, conclusion **success**. All five jobs passed: backend, Windows desktop, frontend, containers and SQLite backup tool.
+- Backend job ID `156072015370`: **58/58 tests passed**. Artifact integrity regression coverage is verified; the previous roadmap note saying CI pending was stale and has been corrected.
+- Other push workflows in the same implementation batch (Runs `50580312252`, `50580322189`, `50580330379`, `50580343254`, `50580350832`, `50580360030`, `50580362905`, `50580364963`) also completed successfully; final code checkpoint is Run `50580388142`.
+- No code changes were made in this run. An attempted cookie-profile edit was rejected before GitHub accepted it; no partial source change was committed.
+
+### Verified work and remaining limitations
+- P2 artifact integrity: download verifies registered length and SHA-256 against the same opened file stream before streaming; missing or tampered content is rejected and integrity failures are audited. Covered by the 58-test backend suite and all-five-job CI.
+- P1 remains the highest-priority incomplete acceptance area: secure HttpOnly refresh-cookie + CSRF profile, cloud-managed signing/credential secret providers, and formal key rotation/incident runbook are not implemented. Existing bearer/body refresh-token mode remains the only supported browser flow; do not claim cookie mode.
+- P2 automatic checkpoint recovery/replay and object storage remain open; checkpoint payloads are intentionally hashes only, and external actions must not be blindly replayed.
+- P3 vendor CSP/KSP, SM2/SM3 and certificate-chain validation require vendor/hardware test environments.
+- P5 real enterprise adapters require tenant-owned target-system specs, authorized test accounts and non-production environments. No MFA/CAPTCHA/UKey bypass and no real filing/transaction without explicit approval.
+- P7 PostgreSQL migrations, production TLS automation, external artifact backup and restore drills remain open.
+
+### Exact next task
+1. Implement the opt-in P1 refresh-token cookie profile: Secure, HttpOnly, SameSite=Strict, __Host- cookie constraints, HTTPS-only enforcement, ASP.NET antiforgery validation on refresh/logout, and strict CORS credential origins.
+2. Add integration tests for cookie issuance/flags, CSRF rejection, successful rotation with valid antiforgery token, cookie clearing on logout, and backward-compatible bearer/body-token mode. Update frontend auth transport only after backend contract tests pass.
+3. Run all five CI jobs; inspect and repair any failures before marking the roadmap item complete.
