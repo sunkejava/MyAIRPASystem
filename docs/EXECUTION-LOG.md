@@ -143,3 +143,11 @@ Branch: main
 - CI for the new regression has not yet been observed. Do not mark this hardening accepted until Linux and Windows backend tests and all other CI jobs pass.
 - Known limitation: inventory intentionally returns the newest 100 session families; UI pagination and revocation of all sessions are separate future work. The selected family histories are complete.
 - Exact next task: observe CI for the current main commit; inspect and repair any failed job. Then continue the P1 HttpOnly refresh-cookie + antiforgery profile, with backward compatibility and explicit HTTPS/CORS deployment constraints.
+
+
+### CI checkpoint after the inventory regression push
+- Latest source commit under test: `fa1493fdd65745214f22227e85ba6410474579f5`; Run #532 / GitHub ID `50973589573` is in progress.
+- Earlier source commits are also being checked: Run #530 / `50973553679` for `b95df8fe43f262a9f52bfcdd87910fc3a6033f35`, and Run #531 / `50973572812` for `9b8397e94e91bc1f099110a5d28cc9e84ece80e0`.
+- Run #530 backend Release build completed successfully; dependency audit was still running and the test step had not started at last poll. The SQLite backup job passed. Frontend, Windows and container jobs remained in progress.
+- Documentation synchronization commit: `c6a72bb7068d3094954fd7a9c897ebff9df8f54e`; its documentation-only Run #533 / `50973612611` was queued.
+- No full CI run for the session inventory regression is green yet. Do not mark it verified. Exact next action remains: poll #532 (and preceding runs for failures); inspect failed logs, correct root cause, and verify Linux + Windows tests and all five jobs.
