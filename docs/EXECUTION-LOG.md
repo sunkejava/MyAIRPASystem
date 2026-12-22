@@ -130,3 +130,16 @@ Branch: main
 1. Implement the opt-in P1 refresh-token cookie profile: Secure, HttpOnly, SameSite=Strict, __Host- cookie constraints, HTTPS-only enforcement, ASP.NET antiforgery validation on refresh/logout, and strict CORS credential origins.
 2. Add integration tests for cookie issuance/flags, CSRF rejection, successful rotation with valid antiforgery token, cookie clearing on logout, and backward-compatible bearer/body-token mode. Update frontend auth transport only after backend contract tests pass.
 3. Run all five CI jobs; inspect and repair any failures before marking the roadmap item complete.
+
+
+## Automation run — 2026-12-22 — Refresh-session inventory correctness
+
+- Re-read README.md, docs/ROADMAP.md, docs/ARCHITECTURE.md and docs/EXECUTION-LOG.md, inspected the current auth/session endpoint and queried the latest GitHub Actions runs before editing.
+- CI baseline at start: artifact-integrity code commit `3cee0a43c45bfda9bff23ffc62473fa3553a2da7`, Run #522 (GitHub run ID `50580350832`) completed successfully. Five-job baseline Run #517 (`50580388142`) also remained green.
+- Found a P1 session inventory correctness issue: the endpoint limited the newest 500 refresh-token *rows* before grouping by session family. A frequently rotated device family could consume that entire window and hide another device's active session, even though revocation APIs still worked.
+- Changed the query to select the newest 100 distinct session families by their latest rotation timestamp, then load the complete token history for only those families. This bounds the inventory by device/session families rather than truncating a family's rotation history.
+- Added a regression test seeding 501 rotations in one family plus the original independent family, then asserting both families remain visible.
+- Implementation commits: `b95df8fe43f262a9f52bfcdd87910fc3a6033f35` (query), `9b8397e94e91bc1f099110a5d28cc9e84ece80e0` (initial regression), `fa1493fdd65745214f22227e85ba6410474579f5` (assert both families).
+- CI for the new regression has not yet been observed. Do not mark this hardening accepted until Linux and Windows backend tests and all other CI jobs pass.
+- Known limitation: inventory intentionally returns the newest 100 session families; UI pagination and revocation of all sessions are separate future work. The selected family histories are complete.
+- Exact next task: observe CI for the current main commit; inspect and repair any failed job. Then continue the P1 HttpOnly refresh-cookie + antiforgery profile, with backward compatibility and explicit HTTPS/CORS deployment constraints.
