@@ -533,12 +533,14 @@ public sealed class TenantSecurityIntegrationTests
         using var auth = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
         var accessToken = auth.RootElement.GetProperty("accessToken").GetString()!;
 
+        Guid originalFamily;
+        var noisyFamily = Guid.NewGuid();
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var userId = await db.Users.Where(x => x.Email == "session-pagination@example.test")
-                .Select(x => x.Id).SingleAsync();
-            var noisyFamily = Guid.NewGuid();
+            var userId = db.Users.Single(x => x.Email == "session-pagination@example.test").Id;
+            originalFamily = db.RefreshTokens.Where(x => x.UserId == userId)
+                .Select(x => x.FamilyId).First();
             var now = DateTime.UtcNow;
             db.RefreshTokens.AddRange(Enumerable.Range(0, 501).Select(index => new RefreshToken
             {
@@ -558,9 +560,10 @@ public sealed class TenantSecurityIntegrationTests
         using var sessions = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(2, sessions.RootElement.GetArrayLength());
-        Assert.Contains(sessions.RootElement.EnumerateArray(),
-            item => item.GetProperty("familyId").GetGuid() != Guid.Empty &&
-                    item.GetProperty("familyId").GetGuid() != Guid.Empty);
+        var returnedFamilies = sessions.RootElement.EnumerateArray()
+            .Select(item => item.GetProperty("familyId").GetGuid()).ToArray();
+        Assert.Contains(originalFamily, returnedFamilies);
+        Assert.Contains(noisyFamily, returnedFamilies);
     }
 
     [Fact]
