@@ -273,10 +273,18 @@ auth.MapGet("/sessions", async (ClaimsPrincipal principal, AppDbContext db, Canc
 {
     var userId = principal.GetUserId();
     var now = DateTime.UtcNow;
-    var records = await db.RefreshTokens.AsNoTracking()
+    // Select the newest 100 session families, not the newest 500 token rows.
+    // A frequently rotated family must not hide another device from the inventory.
+    var familyIds = await db.RefreshTokens.AsNoTracking()
         .Where(x => x.UserId == userId)
-        .OrderByDescending(x => x.CreatedAt)
-        .Take(500)
+        .GroupBy(x => x.FamilyId)
+        .Select(group => new { FamilyId = group.Key, LastRotatedAt = group.Max(x => x.CreatedAt) })
+        .OrderByDescending(x => x.LastRotatedAt)
+        .Take(100)
+        .Select(x => x.FamilyId)
+        .ToListAsync(ct);
+    var records = await db.RefreshTokens.AsNoTracking()
+        .Where(x => x.UserId == userId && familyIds.Contains(x.FamilyId))
         .Select(x => new { x.FamilyId, x.CreatedAt, x.ExpiresAt, x.RevokedAt, x.CreatedByIp, x.RevokedByIp })
         .ToListAsync(ct);
     var sessions = records.GroupBy(x => x.FamilyId)
