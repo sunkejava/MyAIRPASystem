@@ -518,6 +518,52 @@ public sealed class TenantSecurityIntegrationTests
     }
 
     [Fact]
+    public async Task SessionInventoryDoesNotHideOlderDeviceWhenOneFamilyHasManyRotations()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var registration = await client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            tenantName = "Session Pagination Tenant",
+            email = "session-pagination@example.test",
+            password = "a-long-test-password-123",
+            displayName = "Session Pagination Owner"
+        });
+        registration.EnsureSuccessStatusCode();
+        using var auth = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
+        var accessToken = auth.RootElement.GetProperty("accessToken").GetString()!;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var userId = await db.Users.Where(x => x.Email == "session-pagination@example.test")
+                .Select(x => x.Id).SingleAsync();
+            var noisyFamily = Guid.NewGuid();
+            var now = DateTime.UtcNow;
+            db.RefreshTokens.AddRange(Enumerable.Range(0, 501).Select(index => new RefreshToken
+            {
+                UserId = userId,
+                FamilyId = noisyFamily,
+                TokenHash = Convert.ToHexString(Guid.NewGuid().ToByteArray()),
+                CreatedAt = now.AddMinutes(index),
+                ExpiresAt = now.AddDays(30)
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        using var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/sessions");
+        list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        var response = await client.SendAsync(list);
+        response.EnsureSuccessStatusCode();
+        using var sessions = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(2, sessions.RootElement.GetArrayLength());
+        Assert.Contains(sessions.RootElement.EnumerateArray(),
+            item => item.GetProperty("familyId").GetGuid() != Guid.Empty &&
+                    item.GetProperty("familyId").GetGuid() != Guid.Empty);
+    }
+
+    [Fact]
     public async Task UserCanListAndRevokeOnlyTheirOwnRefreshTokenSessionFamilies()
     {
         using var factory = new ApiFactory();
