@@ -68,3 +68,19 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 - 签名必须关联已审批任务和当前租户的 WaitingForUser UKey/CA 挑战；challenge bytes 不写日志或审计字段。
 - CSP/KSP 可触发厂商原生 PIN 提示框；PIN 不通过 HTTP API 传输，也不进入模型上下文。
 - 当前仅支持 RSA/SHA-256/PKCS#1 v1.5；国密和厂商专用协议仍未实现。
+
+
+## Browser refresh-cookie security profile (design / not yet implemented)
+
+The existing browser client still stores both Access and Refresh tokens in sessionStorage and uses the legacy JSON-body refresh/logout contract. Do not describe the browser as HttpOnly-cookie protected until the following profile is implemented and passes integration tests.
+
+- Keep the existing Bearer + JSON-body contract for native/service clients. Introduce a separately named browser-auth route group so browser requests never silently fall back to accepting a refresh token from JSON.
+- Browser login/register must issue an opaque refresh token only as a cookie named `__Host-myairpa_refresh`; attributes are Secure, HttpOnly, Path=/, SameSite=Strict, with no Domain attribute. Cookie mode must fail closed unless the request is HTTPS (including correctly configured forwarded-proto handling behind a trusted proxy).
+- Access tokens may be returned in the response body, but RefreshToken must be omitted entirely from browser JSON responses. Vue must keep Access JWT only in memory and use credentials: include for browser-auth requests.
+- Provide an anonymous antiforgery bootstrap endpoint that issues the antiforgery cookie and returns only the request token. Browser login/register, refresh and logout must validate the antiforgery header and enforce an exact configured Origin allowlist; missing Origin is rejected for cookie-auth mutation endpoints.
+- Enable CORS credentials only for explicit HTTPS origins configured for the browser profile. Never combine AllowCredentials with wildcard origins. Do not use SameSite=None as a workaround.
+- Refresh rotates the server-side token family and replaces the cookie atomically from the caller's perspective. Logout revokes the cookie token and clears the cookie with identical attributes even when the token is expired/unknown. Responses, logs, audit and telemetry must never contain the cookie value.
+- Tests must prove cookie flags, no JSON refresh-token leakage, CSRF rejection for missing/invalid token and hostile Origin, successful rotation, replay family revocation, logout after access expiry, cross-origin credential policy, HTTPS fail-closed behavior and preservation of the legacy non-browser contract.
+- Deployment must document trusted reverse-proxy forwarded-header configuration and ensure proxy logs redact Cookie, Set-Cookie and Authorization headers.
+
+This section is an acceptance contract only. It does not represent shipped endpoints or a completed P1 item.
