@@ -70,6 +70,12 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 - 当前仅支持 RSA/SHA-256/PKCS#1 v1.5；国密和厂商专用协议仍未实现。
 
 
+## CORS origin configuration validation (implemented; cookie profile still open)
+
+- Startup validates `Cors:Origins` as explicit serialized origins. Non-Development environments require HTTPS; Development may use HTTP loopback only.
+- Wildcard origins, URL paths, user-info, query strings, fragments and trailing-slash values are rejected at startup. This is configuration hardening for the existing non-credentialed CORS policy; it does not enable credentials or provide CSRF protection.
+- Cookie-authenticated browser endpoints remain prohibited until the separate refresh-cookie/antiforgery profile below is implemented and tested.
+
 ## Browser refresh-cookie security profile (design / not yet implemented)
 
 The existing browser client still stores both Access and Refresh tokens in sessionStorage and uses the legacy JSON-body refresh/logout contract. Do not describe the browser as HttpOnly-cookie protected until the following profile is implemented and passes integration tests.
