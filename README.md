@@ -193,6 +193,10 @@ Owner/Admin 可调用 `PUT /api/v1/systems/{systemId}/configuration` 为企业�
 已创建但尚未运行的任务可通过 POST /api/v1/tasks/{taskId}/cancel 取消；运行中的任务会记录取消请求，Worker 每秒轮询并向适配器传递取消令牌。实际停止速度取决于适配器是否正确响应 CancellationToken。任务取消按租户隔离并写入审计日志。
 
 
+## CORS 来源配置
+
+`Cors:Origins` 必须配置为精确来源（scheme + host + optional port），不得包含路径、用户名/密码、查询、片段或末尾斜杠。非 Development 环境只接受 HTTPS；Development 环境允许 HTTP loopback（例如 `http://localhost:5173`）。通配符和空白来源列表会导致应用启动失败。当前 CORS 不启用 credentials；浏览器 HttpOnly Refresh Cookie/CSRF 模式尚未实现，不要把此配置校验误认为 Cookie 认证已启用。
+
 ## Refresh Token 安全机制
 
 注册和登录返回短期 Access Token 与不透明 Refresh Token。Refresh Token 仅以 SHA-256 哈希保存，刷新时单次轮换；检测到旧 Token 重放只会撤销该设备会话族的 Refresh Token。退出接口 POST /api/v1/auth/logout 只需提交当前 Refresh Token，因此即使 Access JWT 已过期也能撤销 Refresh Token 会话；如果同时提供仍有效的 Access JWT，服务端还会立即按 jti 撤销该 JWT。
