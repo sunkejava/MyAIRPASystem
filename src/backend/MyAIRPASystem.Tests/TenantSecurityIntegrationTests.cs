@@ -909,6 +909,13 @@ public sealed class TenantSecurityIntegrationTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            // Testing is intentionally not Development: keep production-like HTTPS-only
+            // CORS validation active while supplying an explicit secure test origin.
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Cors:Origins:0"] = "https://localhost:5173"
+                }));
             builder.ConfigureTestServices(services =>
             {
                 if (_useTwoWorkers)
