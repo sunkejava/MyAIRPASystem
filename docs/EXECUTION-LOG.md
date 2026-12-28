@@ -212,3 +212,15 @@ Branch: main
 - Verification status: source change pushed to main. A push workflow run was not yet visible when queried immediately after commit; do not claim CI pass until the new run completes on this commit. Earlier Runs #541–#546 remain failed and must not be treated as current verification.
 - Exact next task: check the workflow triggered by 643097e; inspect backend and Windows results. If green, implement the opt-in browser refresh-cookie + antiforgery profile end-to-end as specified in docs/ARCHITECTURE.md. If any CI job fails, inspect its logs and fix the root cause before starting cookie work.
 - Known blockers remain: no live managed cloud secret-provider identity, no vendor UKey/CSP/KSP or SM2/SM3 hardware validation, and no approved enterprise sandbox accounts. Dry-run remains the default; no MFA/CAPTCHA/UKey bypass or real business transaction is permitted.
+
+
+## 2026-12-28 — CORS regression follow-up
+
+- Re-read README.md, docs/ROADMAP.md, docs/ARCHITECTURE.md and current Actions state at run start; inspected the current ApiFactory, CORS validator and Program startup configuration.
+- Latest prior verified baseline remains CI Run #537 on commit `8712c360dc11b8767e7cbd3e521bbe16e79dd93e` (all five jobs green). The newer CORS change is not accepted yet.
+- Inspected failed CI Runs #547 (GitHub ID `52053169499`) and #548 (`52053184263`). Both fail identically on Linux and Windows: 16 integration tests fail during host startup because `Cors:Origins` resolves to `http://localhost:5173` while the host is intentionally `Testing`, not `Development`. Frontend, containers and SQLite backup jobs passed. This is a test-host configuration precedence issue, not a reason to weaken the production HTTPS policy.
+- The test factory already supplied an in-memory HTTPS origin, but the effective configuration still selected the HTTP default. Added an explicit highest-precedence process environment override `Cors__Origins__0=https://localhost:5173` in the serialized integration-test host. This keeps `Testing` non-Development and retains HTTPS-only validation.
+- Code commit: `345d199ac28b4b161b497b041e7538f76c66840b`. CI Run #549 (GitHub ID `52222348826`) is queued at the time of this log update; no pass is claimed.
+- Roadmap CORS item was returned to unchecked until both Linux and Windows integration suites pass on the corrected commit.
+- Exact next task: inspect Run #549 and its Linux/Windows test logs. If the same HTTP origin remains, inspect all configuration providers and eliminate the conflicting source (do not loosen policy); if it passes, verify all five jobs and then resume P1 browser refresh-cookie + antiforgery implementation.
+- Known limitation: browser Access/Refresh tokens still use sessionStorage and legacy JSON-body refresh/logout; no HttpOnly cookie/CSRF profile is shipped. Managed cloud secret providers, P2 recovery/replay, vendor-specific UKey/SM2/SM3, real enterprise adapters, PostgreSQL and production restore/TLS drills remain open.
