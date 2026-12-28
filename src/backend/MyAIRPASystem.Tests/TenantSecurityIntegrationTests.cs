@@ -904,6 +904,8 @@ public sealed class TenantSecurityIntegrationTests
             Environment.SetEnvironmentVariable("Jwt__SigningKey", "integration-test-signing-key-with-at-least-32-bytes");
             Environment.SetEnvironmentVariable("Jwt__Issuer", "MyAIRPASystem");
             Environment.SetEnvironmentVariable("Jwt__Audience", "MyAIRPASystem.Client");
+            // Environment variables outrank in-memory test configuration; pin the effective origin explicitly.
+            Environment.SetEnvironmentVariable("Cors__Origins__0", "https://localhost:5173");
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
