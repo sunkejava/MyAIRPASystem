@@ -906,6 +906,27 @@ public sealed class TenantSecurityIntegrationTests
         var csrfToken = bootstrapJson.RootElement.GetProperty("requestToken").GetString();
         Assert.False(string.IsNullOrWhiteSpace(csrfToken));
 
+        using var insecureClient = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("http://localhost")
+        });
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await insecureClient.GetAsync("/api/v1/browser-auth/antiforgery")).StatusCode);
+
+        using var hostileOrigin = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/register")
+        {
+            Content = JsonContent.Create(new
+            {
+                tenantName = "Hostile Origin Tenant",
+                email = "hostile-origin@example.test",
+                password = "a-long-test-password-123",
+                displayName = "Hostile Origin"
+            })
+        };
+        hostileOrigin.Headers.TryAddWithoutValidation("Origin", "https://evil.example");
+        hostileOrigin.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(hostileOrigin)).StatusCode);
+
         using var missingCsrf = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/register")
         {
             Content = JsonContent.Create(new
