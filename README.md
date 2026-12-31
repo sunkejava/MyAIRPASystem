@@ -195,7 +195,7 @@ Owner/Admin 可调用 `PUT /api/v1/systems/{systemId}/configuration` 为企业�
 
 ## CORS 来源配置
 
-`Cors:Origins` 必须配置为精确来源（scheme + host + optional port），不得包含路径、用户名/密码、查询、片段或末尾斜杠。非 Development 环境只接受 HTTPS；Development 环境允许 HTTP loopback（例如 `http://localhost:5173`）。通配符和空白来源列表会导致应用启动失败。当前 CORS 不启用 credentials；浏览器 HttpOnly Refresh Cookie/CSRF 模式尚未实现，不要把此配置校验误认为 Cookie 认证已启用。
+`Cors:Origins` 必须配置为精确来源（scheme + host + optional port），不得包含路径、用户名/密码、查询、片段或末尾斜杠。非 Development 环境只接受 HTTPS；Development 环境允许 HTTP loopback（例如 `http://localhost:5173`）。通配符和空白来源列表会导致应用启动失败。当前默认 CORS 不启用 credentials。另有独立 `/api/v1/browser-auth` 后端接口，配置 `BrowserAuth:Origins` 精确 HTTPS 来源后可启用 HttpOnly Refresh Cookie + Antiforgery；但 Vue 尚未迁移，且尚未完成代理 HTTPS 与全部安全回归验收，因此现有浏览器仍使用旧 JSON Token 接口，不能视为端到端 Cookie 认证已启用。
 
 ## Refresh Token 安全机制
 
