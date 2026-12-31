@@ -252,3 +252,16 @@ Worker 会从适配器结果中的受控证据引用登记截图等产物元数�
 ## Refresh Token 会话管理
 
 已登录用户可调用 `GET /api/v1/auth/sessions` 查看自己的 Refresh Token 会话族（仅返回创建/轮换时间、过期时间、最近 IP 和有效状态，不返回 Token 或哈希）；调用 `POST /api/v1/auth/sessions/{familyId}/revoke` 可撤销指定设备会话族。撤销操作仅作用于当前用户，且写入审计事件。新签发的 Access JWT 带有会话族 `sid`，撤销会话族后该会话的 Access JWT 也会在下一次请求验证时立即失效；用户被禁用或角色发生变化时，旧 Access JWT 同样会被拒绝，且角色/启用状态发生变化时会在同一事务中撤销该成员的全部有效 Refresh Token 会话。部署前签发、尚未包含 `sid` 的旧 JWT 不受会话族撤销检查影响，但仍受自身过期时间和 jti 撤销机制约束。
+
+
+### Browser authentication backend preview (not yet the default client flow)
+
+The opt-in backend profile uses `BrowserAuth:Origins` as an exact HTTPS origin allowlist, for example:
+
+```powershell
+$env:BrowserAuth__Origins__0 = "https://app.example.com"
+```
+
+The browser client must first call `GET /api/v1/browser-auth/antiforgery`, then send the returned request token in `X-CSRF-TOKEN` and the exact `Origin` header on browser-auth POST requests. Refresh credentials are issued only as the `__Host-myairpa_refresh` Secure/HttpOnly/SameSite=Strict/Path=/ cookie; the browser response DTO excludes RefreshToken. The legacy `/api/v1/auth` JSON/Bearer endpoints remain for native/service clients.
+
+This backend profile currently requires the API to observe HTTPS directly. Trusted reverse-proxy forwarded-header configuration, complete hostile-origin/replay/expiry tests, and Vue migration to in-memory access tokens plus `credentials: include` remain outstanding. Do not enable it as the production browser flow until those items and all CI jobs pass.
