@@ -240,14 +240,14 @@ var browserAuth = app.MapGroup("/api/v1/browser-auth");
 const string browserRefreshCookieName = "__Host-myairpa_refresh";
 var browserAuthOrigins = builder.Configuration.GetSection("BrowserAuth:Origins").Get<string[]>() ?? [];
 
-bool IsAllowedBrowserAuthRequest(HttpContext context)
+bool IsAllowedBrowserAuthRequest(HttpContext context, bool requireOrigin = true)
 {
     if (!context.Request.IsHttps) return false;
     var configuredOrigin = $"https://{context.Request.Host.Value}";
     if (!browserAuthOrigins.Contains(configuredOrigin, StringComparer.OrdinalIgnoreCase)) return false;
     var origin = context.Request.Headers["Origin"].ToString();
-    return !string.IsNullOrWhiteSpace(origin) &&
-        browserAuthOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase) &&
+    if (string.IsNullOrWhiteSpace(origin)) return !requireOrigin;
+    return browserAuthOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase) &&
         string.Equals(origin, configuredOrigin, StringComparison.OrdinalIgnoreCase);
 }
 
@@ -277,7 +277,7 @@ async Task<bool> ValidateBrowserMutationAsync(HttpContext context, IAntiforgery 
 
 browserAuth.MapGet("/antiforgery", (HttpContext http, IAntiforgery antiforgery) =>
 {
-    if (!IsAllowedBrowserAuthRequest(http)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+    if (!IsAllowedBrowserAuthRequest(http, requireOrigin: false)) return Results.StatusCode(StatusCodes.Status403Forbidden);
     var tokens = antiforgery.GetAndStoreTokens(http);
     return Results.Ok(new { requestToken = tokens.RequestToken });
 });
