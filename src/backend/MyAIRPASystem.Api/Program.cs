@@ -3,6 +3,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MyAIRPASystem.Api;
@@ -244,7 +245,7 @@ bool IsAllowedBrowserAuthRequest(HttpContext context)
     if (!context.Request.IsHttps) return false;
     var configuredOrigin = $"https://{context.Request.Host.Value}";
     if (!browserAuthOrigins.Contains(configuredOrigin, StringComparer.OrdinalIgnoreCase)) return false;
-    var origin = context.Request.Headers.Origin.ToString();
+    var origin = context.Request.Headers["Origin"].ToString();
     return !string.IsNullOrWhiteSpace(origin) &&
         browserAuthOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase) &&
         string.Equals(origin, configuredOrigin, StringComparison.OrdinalIgnoreCase);
@@ -303,7 +304,7 @@ browserAuth.MapPost("/register", async (BrowserRegisterRequest request, AppDbCon
     var issued = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
     var token = tokens.Create(user, null, issued.FamilyId);
     http.Response.Cookies.Append(browserRefreshCookieName, issued.Token,
-        BrowserRefreshCookieOptions(DateTimeOffset.UtcNow.AddDays(30)));
+        BrowserRefreshCookieOptions(DateTimeOffset.UtcNow.AddDays(Math.Clamp(int.TryParse(builder.Configuration["RefreshToken:ExpiresDays"], out var browserDays) ? browserDays : 30, 1, 90))));
     return Results.Ok(BrowserTokenResponse.From(token));
 }).RequireRateLimiting("auth-register");
 
