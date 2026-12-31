@@ -709,7 +709,12 @@ public sealed record CreateUserRequest(string Email, string Password, string? Di
 public sealed record UpdateUserAccessRequest(string Role, bool Enabled);
 public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
 public sealed record LoginRequest(string Email, string Password);
-public sealed record RefreshRequest(string RefreshToken);\npublic sealed record BrowserRegisterRequest(string TenantName, string Email, string Password, string? DisplayName);\npublic sealed record BrowserTokenResponse(string AccessToken, DateTime ExpiresAtUtc, Guid UserId, Guid TenantId, string Email, string DisplayName, string Role)\n{\n    public static BrowserTokenResponse From(TokenResponse token) => new(token.AccessToken, token.ExpiresAtUtc, token.UserId, token.TenantId, token.Email, token.DisplayName, token.Role);\n}
+public sealed record RefreshRequest(string RefreshToken);
+public sealed record BrowserRegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
+public sealed record BrowserTokenResponse(string AccessToken, DateTime ExpiresAtUtc, Guid UserId, Guid TenantId, string Email, string DisplayName, string Role)
+{
+    public static BrowserTokenResponse From(TokenResponse token) => new(token.AccessToken, token.ExpiresAtUtc, token.UserId, token.TenantId, token.Email, token.DisplayName, token.Role);
+}
 public sealed record CreateCompanyRequest(string Name, string? Code);
 public sealed record CreateSystemRequest(Guid CompanyId, string Name, string? Code, string AdapterKey);
 public sealed record UpdateSystemConfigurationRequest(string ConfigurationJson);
