@@ -272,3 +272,12 @@ Branch: main
 - Corrected the DTO declarations to real C# lines and pushed commit `5aadea4abd4c4340dbf3c077427824c1162f9988`. This correction must be verified by fresh backend, Windows and container builds; no green result is claimed yet.
 - Runs #556–#558 were triggered from intermediate commits that still contained the malformed declaration and may independently fail; inspect their final conclusions/logs, but use the run for `5aadea4` and later as the corrected source of truth.
 - Exact next task: inspect CI for commit `5aadea4`; fix any remaining compiler/API/test failures, especially TestServer antiforgery cookie handling. Do not proceed with Vue migration until the backend contract compiles and the browser-auth integration test passes.
+
+
+### 2026-12-31 — Follow-up hardening after compiler fix
+
+- Follow-up source edits after the initial malformed-line correction: `84730969` pins the antiforgery cookie to Secure + SameSite=Strict + Path=/; `b387aa7f` adds explicit HTTP-scheme and hostile-Origin rejection assertions to the TestServer browser-auth test.
+- Latest known source commit at this checkpoint: `b387aa7f3fdb126489b405e33e25d13f261fa7f2` (main). The execution-log update itself will create a later docs-only commit.
+- CI Runs #555–#558 were triggered on intermediate source revisions. Run #555 backend and container jobs were inspected and failed on the literal escaped line separators in Program.cs; commit `5aadea4` corrected that exact cause. Runs #556–#558 remain to be inspected to their final conclusions, and Runs #559–#566 are queued/in progress for subsequent commits. Latest run listing at this checkpoint: #566 / `52899607953` (queued, commit `84730969`); #565 / `52899596478` (queued, commit `7c1b3690`); #564 / `52899581956` (queued, commit `5aadea4`); #563 / `52899562904` (queued, docs); #562 / `52899558376` (queued, docs); #561 / `52899554426` (in progress, docs); #560 / `52899532219` (in progress, README); #559 / `52899527361` (in progress, architecture).
+- No successful CI result exists yet for the corrected browser-auth implementation. Do not mark this backend preview accepted until a clean run for a corrected source commit completes backend + Windows + frontend + containers + SQLite backup.
+- Next task remains: inspect the corrected run and repair compile/test issues. Then implement Vue migration and trusted proxy handling. Existing `/api/v1/auth` contract remains unchanged; no external business action or real UKey operation was performed.
