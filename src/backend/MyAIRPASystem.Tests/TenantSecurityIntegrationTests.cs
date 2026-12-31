@@ -890,6 +890,78 @@ public sealed class TenantSecurityIntegrationTests
         return json.RootElement.GetProperty("accessToken").GetString()!;
     }
 
+    [Fact]
+    public async Task BrowserAuthUsesHttpOnlyRefreshCookieAndAntiforgery()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost")
+        });
+
+        var bootstrap = new HttpRequestMessage(HttpMethod.Get, "/api/v1/browser-auth/antiforgery");
+        var bootstrapResponse = await client.SendAsync(bootstrap);
+        Assert.Equal(HttpStatusCode.OK, bootstrapResponse.StatusCode);
+        using var bootstrapJson = JsonDocument.Parse(await bootstrapResponse.Content.ReadAsStringAsync());
+        var csrfToken = bootstrapJson.RootElement.GetProperty("requestToken").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(csrfToken));
+
+        using var missingCsrf = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/register")
+        {
+            Content = JsonContent.Create(new
+            {
+                tenantName = "Browser Auth Tenant",
+                email = "browser-auth@example.test",
+                password = "a-long-test-password-123",
+                displayName = "Browser Auth Owner"
+            })
+        };
+        missingCsrf.Headers.TryAddWithoutValidation("Origin", "https://localhost");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(missingCsrf)).StatusCode);
+
+        using var register = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/register")
+        {
+            Content = JsonContent.Create(new
+            {
+                tenantName = "Browser Auth Tenant",
+                email = "browser-auth@example.test",
+                password = "a-long-test-password-123",
+                displayName = "Browser Auth Owner"
+            })
+        };
+        register.Headers.TryAddWithoutValidation("Origin", "https://localhost");
+        register.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        var registered = await client.SendAsync(register);
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        var responseBody = await registered.Content.ReadAsStringAsync();
+        using var authJson = JsonDocument.Parse(responseBody);
+        Assert.True(authJson.RootElement.TryGetProperty("accessToken", out _));
+        Assert.False(authJson.RootElement.TryGetProperty("refreshToken", out _));
+        var refreshCookie = Assert.Single(registered.Headers.GetValues("Set-Cookie")
+            .Where(value => value.StartsWith("__Host-myairpa_refresh=", StringComparison.Ordinal)));
+        Assert.Contains("httponly", refreshCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", refreshCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", refreshCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/", refreshCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("domain=", refreshCookie, StringComparison.OrdinalIgnoreCase);
+
+        using var refresh = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/refresh");
+        refresh.Headers.TryAddWithoutValidation("Origin", "https://localhost");
+        refresh.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        var refreshed = await client.SendAsync(refresh);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        using var refreshedJson = JsonDocument.Parse(await refreshed.Content.ReadAsStringAsync());
+        Assert.False(refreshedJson.RootElement.TryGetProperty("refreshToken", out _));
+
+        using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/logout");
+        logout.Headers.TryAddWithoutValidation("Origin", "https://localhost");
+        logout.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        var loggedOut = await client.SendAsync(logout);
+        Assert.Equal(HttpStatusCode.NoContent, loggedOut.StatusCode);
+        Assert.Contains(loggedOut.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith("__Host-myairpa_refresh=;", StringComparison.Ordinal));
+    }
+
     private sealed class ApiFactory : WebApplicationFactory<Program>
     {
         private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"myairpa-test-{Guid.NewGuid():N}.db");
@@ -906,6 +978,7 @@ public sealed class TenantSecurityIntegrationTests
             Environment.SetEnvironmentVariable("Jwt__Audience", "MyAIRPASystem.Client");
             // Environment variables outrank in-memory test configuration; pin the effective origin explicitly.
             Environment.SetEnvironmentVariable("Cors__Origins__0", "https://localhost:5173");
+            Environment.SetEnvironmentVariable("BrowserAuth__Origins__0", "https://localhost");
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
