@@ -145,6 +145,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
 });
 builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "__Host-myairpa_antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.Path = "/";
+});
 builder.Services.AddSignalR();
 builder.Services.AddRateLimiter(options =>
 {
@@ -225,6 +234,127 @@ await using (var scope = app.Services.CreateAsyncScope())
         """, cancellationToken: CancellationToken.None);
 }
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "MyAIRPASystem.Api" }));
+
+var browserAuth = app.MapGroup("/api/v1/browser-auth");
+const string browserRefreshCookieName = "__Host-myairpa_refresh";
+var browserAuthOrigins = builder.Configuration.GetSection("BrowserAuth:Origins").Get<string[]>() ?? [];
+
+bool IsAllowedBrowserAuthRequest(HttpContext context)
+{
+    if (!context.Request.IsHttps) return false;
+    var configuredOrigin = $"https://{context.Request.Host.Value}";
+    if (!browserAuthOrigins.Contains(configuredOrigin, StringComparer.OrdinalIgnoreCase)) return false;
+    var origin = context.Request.Headers.Origin.ToString();
+    return !string.IsNullOrWhiteSpace(origin) &&
+        browserAuthOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase) &&
+        string.Equals(origin, configuredOrigin, StringComparison.OrdinalIgnoreCase);
+}
+
+CookieOptions BrowserRefreshCookieOptions(DateTimeOffset? expires = null) => new()
+{
+    HttpOnly = true,
+    Secure = true,
+    SameSite = SameSiteMode.Strict,
+    Path = "/",
+    Expires = expires,
+    IsEssential = true
+};
+
+async Task<bool> ValidateBrowserMutationAsync(HttpContext context, IAntiforgery antiforgery)
+{
+    if (!IsAllowedBrowserAuthRequest(context)) return false;
+    try
+    {
+        await antiforgery.ValidateRequestAsync(context);
+        return true;
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return false;
+    }
+}
+
+browserAuth.MapGet("/antiforgery", (HttpContext http, IAntiforgery antiforgery) =>
+{
+    if (!IsAllowedBrowserAuthRequest(http)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+    var tokens = antiforgery.GetAndStoreTokens(http);
+    return Results.Ok(new { requestToken = tokens.RequestToken });
+});
+
+browserAuth.MapPost("/register", async (BrowserRegisterRequest request, AppDbContext db, IPasswordService passwords,
+    ITokenService tokens, IRefreshTokenService refreshTokens, IAntiforgery antiforgery, HttpContext http, CancellationToken ct) =>
+{
+    if (!await ValidateBrowserMutationAsync(http, antiforgery)) return Results.StatusCode(StatusCodes.Status400BadRequest);
+    if (string.IsNullOrWhiteSpace(request.TenantName) || string.IsNullOrWhiteSpace(request.Email) ||
+        string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 12)
+        return Results.BadRequest(new { message = "租户名称、邮箱必填，密码至少 12 位" });
+    var email = request.Email.Trim().ToUpperInvariant();
+    if (await db.Users.AnyAsync(x => x.NormalizedEmail == email, ct)) return Results.Conflict(new { message = "邮箱已注册" });
+    var tenant = new Tenant { Name = request.TenantName.Trim(), Code = Guid.NewGuid().ToString("N")[..10] };
+    var user = new AppUser { TenantId = tenant.Id, Email = request.Email.Trim(), NormalizedEmail = email,
+        PasswordHash = passwords.Hash(request.Password),
+        DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? request.Email.Trim() : request.DisplayName.Trim(),
+        Role = "Owner" };
+    db.Tenants.Add(tenant);
+    db.Users.Add(user);
+    db.AuditEvents.Add(new AuditEvent { TenantId = tenant.Id, ActorUserId = user.Id, Action = "auth.browser_register",
+        ResourceType = "Tenant", ResourceId = tenant.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
+    await db.SaveChangesAsync(ct);
+    var issued = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
+    var token = tokens.Create(user, null, issued.FamilyId);
+    http.Response.Cookies.Append(browserRefreshCookieName, issued.Token,
+        BrowserRefreshCookieOptions(DateTimeOffset.UtcNow.AddDays(30)));
+    return Results.Ok(BrowserTokenResponse.From(token));
+}).RequireRateLimiting("auth-register");
+
+browserAuth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPasswordService passwords,
+    ITokenService tokens, IRefreshTokenService refreshTokens, IAntiforgery antiforgery, HttpContext http, CancellationToken ct) =>
+{
+    if (!await ValidateBrowserMutationAsync(http, antiforgery)) return Results.StatusCode(StatusCodes.Status400BadRequest);
+    if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+        return Results.BadRequest(new { message = "邮箱和密码不能为空" });
+    var email = request.Email.Trim().ToUpperInvariant();
+    var user = await db.Users.SingleOrDefaultAsync(x => x.NormalizedEmail == email && x.Enabled, ct);
+    if (user is null || !passwords.Verify(request.Password, user.PasswordHash)) return Results.Unauthorized();
+    user.LastLoginAt = DateTime.UtcNow;
+    db.AuditEvents.Add(new AuditEvent { TenantId = user.TenantId, ActorUserId = user.Id, Action = "auth.browser_login",
+        ResourceType = "User", ResourceId = user.Id.ToString(), IpAddress = http.Connection.RemoteIpAddress?.ToString() });
+    await db.SaveChangesAsync(ct);
+    var issued = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
+    var token = tokens.Create(user, null, issued.FamilyId);
+    http.Response.Cookies.Append(browserRefreshCookieName, issued.Token,
+        BrowserRefreshCookieOptions(DateTimeOffset.UtcNow.AddDays(30)));
+    return Results.Ok(BrowserTokenResponse.From(token));
+}).RequireRateLimiting("auth-login");
+
+browserAuth.MapPost("/refresh", async (ITokenService tokens, IRefreshTokenService refreshTokens,
+    IAntiforgery antiforgery, HttpContext http, CancellationToken ct) =>
+{
+    if (!await ValidateBrowserMutationAsync(http, antiforgery)) return Results.StatusCode(StatusCodes.Status400BadRequest);
+    if (!http.Request.Cookies.TryGetValue(browserRefreshCookieName, out var presented) || string.IsNullOrWhiteSpace(presented))
+        return Results.Unauthorized();
+    var rotated = await refreshTokens.RotateAsync(presented, http.Connection.RemoteIpAddress?.ToString(), ct);
+    if (rotated is null)
+    {
+        http.Response.Cookies.Delete(browserRefreshCookieName, BrowserRefreshCookieOptions());
+        return Results.Unauthorized();
+    }
+    http.Response.Cookies.Append(browserRefreshCookieName, rotated.RefreshToken,
+        BrowserRefreshCookieOptions(DateTimeOffset.UtcNow.AddDays(30)));
+    return Results.Ok(BrowserTokenResponse.From(tokens.Create(rotated.User, null, rotated.FamilyId)));
+}).RequireRateLimiting("auth-login");
+
+browserAuth.MapPost("/logout", async (IRefreshTokenService refreshTokens, IRevokedAccessTokenService accessTokens,
+    IAntiforgery antiforgery, HttpContext http, CancellationToken ct) =>
+{
+    if (!await ValidateBrowserMutationAsync(http, antiforgery)) return Results.StatusCode(StatusCodes.Status400BadRequest);
+    if (http.Request.Cookies.TryGetValue(browserRefreshCookieName, out var presented) && !string.IsNullOrWhiteSpace(presented))
+        await refreshTokens.RevokeAsync(presented, http.Connection.RemoteIpAddress?.ToString(), ct);
+    if (http.User.Identity?.IsAuthenticated == true)
+        await accessTokens.RevokeCurrentAsync(http.User, http.Connection.RemoteIpAddress?.ToString(), ct);
+    http.Response.Cookies.Delete(browserRefreshCookieName, BrowserRefreshCookieOptions());
+    return Results.NoContent();
+}).RequireRateLimiting("auth-login");
 
 var auth = app.MapGroup("/api/v1/auth");
 auth.MapPost("/register", async (RegisterRequest request, AppDbContext db, IPasswordService passwords, ITokenService tokens, IRefreshTokenService refreshTokens, HttpContext http, CancellationToken ct) =>
@@ -578,7 +708,7 @@ public sealed record CreateUserRequest(string Email, string Password, string? Di
 public sealed record UpdateUserAccessRequest(string Role, bool Enabled);
 public sealed record RegisterRequest(string TenantName, string Email, string Password, string? DisplayName);
 public sealed record LoginRequest(string Email, string Password);
-public sealed record RefreshRequest(string RefreshToken);
+public sealed record RefreshRequest(string RefreshToken);\npublic sealed record BrowserRegisterRequest(string TenantName, string Email, string Password, string? DisplayName);\npublic sealed record BrowserTokenResponse(string AccessToken, DateTime ExpiresAtUtc, Guid UserId, Guid TenantId, string Email, string DisplayName, string Role)\n{\n    public static BrowserTokenResponse From(TokenResponse token) => new(token.AccessToken, token.ExpiresAtUtc, token.UserId, token.TenantId, token.Email, token.DisplayName, token.Role);\n}
 public sealed record CreateCompanyRequest(string Name, string? Code);
 public sealed record CreateSystemRequest(Guid CompanyId, string Name, string? Code, string AdapterKey);
 public sealed record UpdateSystemConfigurationRequest(string ConfigurationJson);
