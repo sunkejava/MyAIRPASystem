@@ -12,8 +12,9 @@ type Session={familyId:string;createdAt:string;lastRotatedAt:string;expiresAt:st
 type TenantUser={id:string;email:string;displayName:string;role:string;enabled:boolean;createdAt:string}
 type AuditEntry={id:string;action:string;resourceType:string;resourceId:string;ipAddress:string|null;createdAt:string}
 const api=import.meta.env.VITE_API_BASE_URL||''
-const token=ref(sessionStorage.getItem('myairpa_token')||'')
-const refreshToken=ref(sessionStorage.getItem('myairpa_refresh')||'')
+// The refresh credential is held only by the HttpOnly cookie; access JWT is memory-only.
+const token=ref('')
+const csrfToken=ref('')
 let refreshInFlight:Promise<boolean>|null=null
 const user=ref<User|null>(null),companies=ref<Company[]>([]),systems=ref<System[]>([]),tasks=ref<Task[]>([]),approvals=ref<Approval[]>([]),challenges=ref<Challenge[]>([]),sessions=ref<Session[]>([]),tenantUsers=ref<TenantUser[]>([]),auditEntries=ref<AuditEntry[]>([])
 const email=ref(''),password=ref(''),tenantName=ref(''),displayName=ref(''),companyName=ref(''),newUserEmail=ref(''),newUserName=ref(''),newUserPassword=ref(''),newUserRole=ref('Operator'),auditActionFilter=ref(''),auditResourceFilter=ref(''),auditFromUtc=ref(''),auditToUtc=ref('')
@@ -26,20 +27,26 @@ const planning=ref(false)
 let recorder:MediaRecorder|null=null
 let audioChunks:Blob[]=[]
 let hubConnection:HubConnection|null=null
-const headers=()=>({'Content-Type':'application/json',Authorization:`Bearer ${token.value}`})
+const headers=()=>({'Content-Type':'application/json',...(token.value?{Authorization:`Bearer ${token.value}`}:{})})
+async function bootstrapBrowserAuth():Promise<boolean>{
+ try{
+  const response=await fetch(`${api}/api/v1/browser-auth/antiforgery`,{credentials:'include'})
+  if(!response.ok)return false
+  const result=await response.json()
+  csrfToken.value=String(result.requestToken||'')
+  return !!csrfToken.value
+ }catch{return false}
+}
 async function renewSession():Promise<boolean>{
- if(!refreshToken.value)return false
+ if(!csrfToken.value&&!await bootstrapBrowserAuth())return false
  if(!refreshInFlight){
   refreshInFlight=(async()=>{
    try{
-    const response=await fetch(`${api}/api/v1/auth/refresh`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:refreshToken.value})})
+    const response=await fetch(`${api}/api/v1/browser-auth/refresh`,{method:'POST',credentials:'include',headers:{'X-CSRF-TOKEN':csrfToken.value}})
     if(!response.ok)return false
     const result=await response.json()
     token.value=result.accessToken
-    refreshToken.value=result.refreshToken
-    sessionStorage.setItem('myairpa_token',token.value)
-    sessionStorage.setItem('myairpa_refresh',refreshToken.value)
-    return true
+    return !!token.value
    }catch{return false}
    finally{refreshInFlight=null}
   })()
@@ -57,21 +64,22 @@ async function apiCall(path:string,init:RequestInit={},allowRefresh=true) {
 async function auth(){
  busy.value=true;error.value=''
  try{
-  const path=mode.value==='login'?'/api/v1/auth/login':'/api/v1/auth/register'
+  if(!csrfToken.value&&!await bootstrapBrowserAuth())throw new Error('无法初始化安全认证，请确认 HTTPS 与 BrowserAuth:Origins 配置')
+  const path=mode.value==='login'?'/api/v1/browser-auth/login':'/api/v1/browser-auth/register'
   const body=mode.value==='login'?{email:email.value,password:password.value}:{tenantName:tenantName.value,email:email.value,password:password.value,displayName:displayName.value}
-  const r=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const r=await fetch(api+path,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':csrfToken.value},body:JSON.stringify(body)})
   if(!r.ok){let m='认证失败';try{m=(await r.json()).message||m}catch{};throw new Error(m)}
-  const result=await r.json();token.value=result.accessToken;refreshToken.value=result.refreshToken||'';sessionStorage.setItem('myairpa_token',token.value);sessionStorage.setItem('myairpa_refresh',refreshToken.value);await load()
+  const result=await r.json();token.value=result.accessToken;await load()
  }catch(e){error.value=e instanceof Error?e.message:'认证失败'}finally{busy.value=false}
 }
 async function logout(){
- const currentRefresh=refreshToken.value
- if(currentRefresh){
-  try{await fetch(`${api}/api/v1/auth/logout`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token.value}`},body:JSON.stringify({refreshToken:currentRefresh})})}catch{}
- }
+ try{
+  if(!csrfToken.value)await bootstrapBrowserAuth()
+  await fetch(`${api}/api/v1/browser-auth/logout`,{method:'POST',credentials:'include',headers:{'X-CSRF-TOKEN':csrfToken.value,...(token.value?{Authorization:`Bearer ${token.value}`}:{})}})
+ }catch{}
  clearSession()
 }
-function clearSession(){void stopHub();token.value='';refreshToken.value='';user.value=null;companies.value=[];systems.value=[];tasks.value=[];approvals.value=[];challenges.value=[];sessions.value=[];tenantUsers.value=[];auditEntries.value=[];active.value='overview';sessionStorage.removeItem('myairpa_token');sessionStorage.removeItem('myairpa_refresh')}
+function clearSession(){void stopHub();token.value='';csrfToken.value='';user.value=null;companies.value=[];systems.value=[];tasks.value=[];approvals.value=[];challenges.value=[];sessions.value=[];tenantUsers.value=[];auditEntries.value=[];active.value='overview'}
 async function load(){user.value=await apiCall('/api/v1/me');await Promise.all([loadCompanies(),loadTasks(),loadSecurity()]);await connectHub()}
 async function connectHub(){if(!token.value)return;await stopHub();const connection=new HubConnectionBuilder().withUrl(api+'/hubs/tasks',{accessTokenFactory:()=>token.value}).withAutomaticReconnect([0,2000,10000,30000]).build();connection.on('taskUpdated',()=>{void loadTasks()});connection.onreconnected(()=>{void loadTasks()});hubConnection=connection;try{await connection.start()}catch{hubConnection=null}}
 async function stopHub(){if(hubConnection){const current=hubConnection;hubConnection=null;try{await current.stop()}catch{}}}
@@ -147,7 +155,11 @@ async function speakInstruction(){
  }catch(e){error.value=e instanceof Error?e.message:'语音合成失败'}
 }
 
-onMounted(async()=>{if(token.value)try{await load()}catch{logout()}})
+onMounted(async()=>{
+ if(await bootstrapBrowserAuth()&&await renewSession()){
+  try{await load()}catch{await logout()}
+ }
+})
 onUnmounted(()=>{if(recorder?.state==='recording')recorder.stop();void stopHub()})
 </script>
 <template>
