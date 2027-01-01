@@ -31,7 +31,8 @@
 - [x] Authenticated session inventory and per-session-family revocation (API + cross-user/session-isolation integration tests; access JWTs carry a session-family claim and are rejected immediately after family revocation, verified by CI Run #474; legacy pre-deployment JWTs without the claim remain valid only until expiry; inventory now selects the newest 100 distinct families before loading each family's full token history, preventing a heavily rotated family from hiding another device; 501-rotation regression and both Linux/Windows builds verified in CI Run #534)
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 - [x] Mounted-secret JWT signing key source, minimum-strength validation and overlapping key-id rotation/verification
-- [ ] Managed cloud secret-provider integration, secure HttpOnly refresh-token cookie/CSRF deployment profile and formal rotation runbook
+- [ ] Managed cloud secret-provider integration, secure HttpOnly refresh-token cookie/CSRF production deployment acceptance and formal rotation runbook
+  - Backend cookie/CSRF endpoints and Vue memory-only Access JWT + HttpOnly refresh-cookie client migration are implemented; same-origin HTTPS is required. Trusted-proxy forwarding, production deployment validation and remaining replay/expired-access regression coverage remain open.
   - Backend-only browser-auth preview added: antiforgery bootstrap, exact HTTPS Origin/Host enforcement, `__Host-myairpa_refresh` cookie, refresh-free response DTO, rotation/logout and initial TestServer coverage. This is not accepted as complete: Vue still uses sessionStorage/legacy endpoints; trusted-proxy HTTPS, hostile-Origin/replay/expired-access tests and full CI verification remain.
 
 ## P2 — Automation runtime (planned)
