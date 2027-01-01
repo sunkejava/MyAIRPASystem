@@ -195,7 +195,7 @@ Owner/Admin 可调用 `PUT /api/v1/systems/{systemId}/configuration` 为企业�
 
 ## CORS 来源配置
 
-`Cors:Origins` 必须配置为精确来源（scheme + host + optional port），不得包含路径、用户名/密码、查询、片段或末尾斜杠。非 Development 环境只接受 HTTPS；Development 环境允许 HTTP loopback（例如 `http://localhost:5173`）。通配符和空白来源列表会导致应用启动失败。当前默认 CORS 不启用 credentials。另有独立 `/api/v1/browser-auth` 后端接口，配置 `BrowserAuth:Origins` 精确 HTTPS 来源后可启用 HttpOnly Refresh Cookie + Antiforgery；但 Vue 尚未迁移，且尚未完成代理 HTTPS 与全部安全回归验收，因此现有浏览器仍使用旧 JSON Token 接口，不能视为端到端 Cookie 认证已启用。
+`Cors:Origins` 必须配置为精确来源（scheme + host + optional port），不得包含路径、用户名/密码、查询、片段或末尾斜杠。非 Development 环境只接受 HTTPS；Development 环境允许 HTTP loopback（例如 `http://localhost:5173`）。通配符和空白来源列表会导致应用启动失败。当前默认 CORS 不启用 credentials。另有独立 `/api/v1/browser-auth` 后端接口，配置 `BrowserAuth:Origins` 精确 HTTPS 来源后可启用 HttpOnly Refresh Cookie + Antiforgery；Vue 已迁移到该浏览器专用接口：Access Token 仅保存在内存，Refresh Token 由 HttpOnly Cookie 管理，并通过 Antiforgery Request Token 保护变更请求。当前部署要求前端与 API 同源且通过 HTTPS；尚未配置可信反向代理转发策略，也未完成跨浏览器/生产代理验收，因此不能宣称生产部署验收完成。
 
 ## Refresh Token 安全机制
 
@@ -254,7 +254,7 @@ Worker 会从适配器结果中的受控证据引用登记截图等产物元数�
 已登录用户可调用 `GET /api/v1/auth/sessions` 查看自己的 Refresh Token 会话族（仅返回创建/轮换时间、过期时间、最近 IP 和有效状态，不返回 Token 或哈希）；调用 `POST /api/v1/auth/sessions/{familyId}/revoke` 可撤销指定设备会话族。撤销操作仅作用于当前用户，且写入审计事件。新签发的 Access JWT 带有会话族 `sid`，撤销会话族后该会话的 Access JWT 也会在下一次请求验证时立即失效；用户被禁用或角色发生变化时，旧 Access JWT 同样会被拒绝，且角色/启用状态发生变化时会在同一事务中撤销该成员的全部有效 Refresh Token 会话。部署前签发、尚未包含 `sid` 的旧 JWT 不受会话族撤销检查影响，但仍受自身过期时间和 jti 撤销机制约束。
 
 
-### Browser authentication backend preview (not yet the default client flow)
+### Browser authentication (same-origin HTTPS client flow; deployment hardening still open)
 
 The opt-in backend profile uses `BrowserAuth:Origins` as an exact HTTPS origin allowlist, for example:
 
