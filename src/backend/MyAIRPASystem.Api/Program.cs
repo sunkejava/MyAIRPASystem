@@ -253,6 +253,10 @@ bool IsAllowedBrowserAuthRequest(HttpContext context, bool requireOrigin = true)
         string.Equals(origin, configuredOrigin, StringComparison.OrdinalIgnoreCase);
 }
 
+DateTimeOffset BrowserRefreshCookieExpiry() =>
+    DateTimeOffset.UtcNow.AddDays(Math.Clamp(
+        int.TryParse(builder.Configuration["RefreshToken:ExpiresDays"], out var days) ? days : 30, 1, 90));
+
 CookieOptions BrowserRefreshCookieOptions(DateTimeOffset? expires = null) => new()
 {
     HttpOnly = true,
@@ -306,7 +310,7 @@ browserAuth.MapPost("/register", async (BrowserRegisterRequest request, AppDbCon
     var issued = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
     var token = tokens.Create(user, null, issued.FamilyId);
     http.Response.Cookies.Append(browserRefreshCookieName, issued.Token,
-        BrowserRefreshCookieOptions(DateTimeOffset.UtcNow.AddDays(Math.Clamp(int.TryParse(builder.Configuration["RefreshToken:ExpiresDays"], out var browserDays) ? browserDays : 30, 1, 90))));
+        BrowserRefreshCookieOptions(BrowserRefreshCookieExpiry()));
     return Results.Ok(BrowserTokenResponse.From(token));
 }).RequireRateLimiting("auth-register");
 
@@ -326,7 +330,7 @@ browserAuth.MapPost("/login", async (LoginRequest request, AppDbContext db, IPas
     var issued = await refreshTokens.IssueAsync(user, http.Connection.RemoteIpAddress?.ToString(), ct);
     var token = tokens.Create(user, null, issued.FamilyId);
     http.Response.Cookies.Append(browserRefreshCookieName, issued.Token,
-        BrowserRefreshCookieOptions(DateTimeOffset.UtcNow.AddDays(30)));
+        BrowserRefreshCookieOptions(BrowserRefreshCookieExpiry()));
     return Results.Ok(BrowserTokenResponse.From(token));
 }).RequireRateLimiting("auth-login");
 
@@ -343,7 +347,7 @@ browserAuth.MapPost("/refresh", async (ITokenService tokens, IRefreshTokenServic
         return Results.Unauthorized();
     }
     http.Response.Cookies.Append(browserRefreshCookieName, rotated.RefreshToken,
-        BrowserRefreshCookieOptions(DateTimeOffset.UtcNow.AddDays(30)));
+        BrowserRefreshCookieOptions(BrowserRefreshCookieExpiry()));
     return Results.Ok(BrowserTokenResponse.From(tokens.Create(rotated.User, null, rotated.FamilyId)));
 }).RequireRateLimiting("auth-login");
 
