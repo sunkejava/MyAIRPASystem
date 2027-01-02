@@ -89,4 +89,4 @@ The API now exposes a separate `/api/v1/browser-auth` backend profile with an an
 - Tests must prove cookie flags, no JSON refresh-token leakage, CSRF rejection for missing/invalid token and hostile Origin, successful rotation, replay family revocation, logout after access expiry, cross-origin credential policy, HTTPS fail-closed behavior and preservation of the legacy non-browser contract.
 - Deployment must document trusted reverse-proxy forwarded-header configuration and ensure proxy logs redact Cookie, Set-Cookie and Authorization headers.
 
-This section is an acceptance contract only. It does not represent shipped endpoints or a completed P1 item.
+The backend endpoints and Vue client migration described above are implemented, but the P1 acceptance item remains open until trusted-proxy handling, replay/expired-access regression coverage, production proxy validation and a full green CI run are complete.
