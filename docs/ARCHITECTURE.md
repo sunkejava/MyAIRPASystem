@@ -74,7 +74,7 @@ Draft -> AwaitingApproval -> Queued -> Running -> WaitingForHuman -> Succeeded /
 
 - Startup validates `Cors:Origins` as explicit serialized origins. Non-Development environments require HTTPS; Development may use HTTP loopback only.
 - Wildcard origins, URL paths, user-info, query strings, fragments and trailing-slash values are rejected at startup. This is configuration hardening for the existing non-credentialed CORS policy; it does not enable credentials or provide CSRF protection.
-- Cookie-authenticated browser endpoints remain prohibited until the separate refresh-cookie/antiforgery profile below is implemented and tested.
+- Cookie-authenticated browser endpoints are isolated in the separate refresh-cookie/antiforgery profile below; production acceptance remains gated on trusted-proxy configuration and the remaining security regression/deployment tests.
 
 ## Browser refresh-cookie security profile (same-origin client migration implemented; deployment acceptance incomplete)
 
