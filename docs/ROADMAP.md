@@ -32,8 +32,8 @@
 - [x] Multi-tenant self-service onboarding with per-IP registration throttling
 - [x] Mounted-secret JWT signing key source, minimum-strength validation and overlapping key-id rotation/verification
 - [ ] Managed cloud secret-provider integration, secure HttpOnly refresh-token cookie/CSRF production deployment acceptance and formal rotation runbook
-  - Backend cookie/CSRF endpoints and Vue memory-only Access JWT + HttpOnly refresh-cookie client migration are implemented; same-origin HTTPS is required. Trusted-proxy forwarding, production deployment validation and remaining replay/expired-access regression coverage remain open.
-  - Backend-only browser-auth preview added: antiforgery bootstrap, exact HTTPS Origin/Host enforcement, `__Host-myairpa_refresh` cookie, refresh-free response DTO, rotation/logout and initial TestServer coverage. This is not accepted as complete: Vue still uses sessionStorage/legacy endpoints; trusted-proxy HTTPS, hostile-Origin/replay/expired-access tests and full CI verification remain.
+  - Backend cookie/CSRF endpoints and Vue memory-only Access JWT + HttpOnly refresh-cookie client migration are implemented; same-origin HTTPS is required. Trusted-proxy forwarding, production deployment validation and replay/expired-access regression coverage remain open.
+  - Browser integration coverage verifies antiforgery bootstrap, hostile Origin and HTTP rejection, cookie flags, refresh-free JSON, rotation and logout. A new regression test now verifies replaying the previous browser cookie revokes the rotated session family; pending CI on commit `ace325761a534daefd8e741994c8a382181f81f8`.
 
 ## P2 — Automation runtime (planned)
 - [x] SQLite-backed queue polling and atomic queued-task claiming via BackgroundService
