@@ -693,6 +693,61 @@ public sealed class TenantSecurityIntegrationTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(revokedAccess)).StatusCode);
     }
 
+    [Fact]
+    public async Task BrowserRefreshTokenReplayRevokesTheSessionFamily()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost")
+        });
+
+        var bootstrap = await client.GetAsync("/api/v1/browser-auth/antiforgery");
+        bootstrap.EnsureSuccessStatusCode();
+        using var bootstrapJson = JsonDocument.Parse(await bootstrap.Content.ReadAsStringAsync());
+        var csrfToken = bootstrapJson.RootElement.GetProperty("requestToken").GetString()!;
+
+        using var register = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/register")
+        {
+            Content = JsonContent.Create(new
+            {
+                tenantName = "Browser Replay Tenant",
+                email = "browser-replay@example.test",
+                password = "a-long-test-password-123",
+                displayName = "Browser Replay Owner"
+            })
+        };
+        register.Headers.TryAddWithoutValidation("Origin", "https://localhost");
+        register.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        var registered = await client.SendAsync(register);
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        var originalCookie = Assert.Single(registered.Headers.GetValues("Set-Cookie")
+            .Where(value => value.StartsWith("__Host-myairpa_refresh=", StringComparison.Ordinal)));
+        var originalPair = originalCookie.Split(';', 2)[0];
+
+        using var rotate = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/refresh");
+        rotate.Headers.TryAddWithoutValidation("Origin", "https://localhost");
+        rotate.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        var rotated = await client.SendAsync(rotate);
+        Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
+        var rotatedCookie = Assert.Single(rotated.Headers.GetValues("Set-Cookie")
+            .Where(value => value.StartsWith("__Host-myairpa_refresh=", StringComparison.Ordinal)));
+        var rotatedPair = rotatedCookie.Split(';', 2)[0];
+        Assert.NotEqual(originalPair, rotatedPair);
+
+        using var replay = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/refresh");
+        replay.Headers.TryAddWithoutValidation("Origin", "https://localhost");
+        replay.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        replay.Headers.TryAddWithoutValidation("Cookie", originalPair);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(replay)).StatusCode);
+
+        using var afterReplay = new HttpRequestMessage(HttpMethod.Post, "/api/v1/browser-auth/refresh");
+        afterReplay.Headers.TryAddWithoutValidation("Origin", "https://localhost");
+        afterReplay.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        afterReplay.Headers.TryAddWithoutValidation("Cookie", rotatedPair);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(afterReplay)).StatusCode);
+    }
+
     private static async Task<Guid> CreateCompanyAsync(HttpClient client, string token, string name)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies") { Content = JsonContent.Create(new { name }) };
