@@ -303,3 +303,8 @@ Branch: main
 - Code commit: `ace325761a534daefd8e741994c8a382181f81f8`. Documentation commits follow sequentially; the final main HEAD and CI must be checked before claiming verification.
 - Known limitation: explicit trusted reverse-proxy forwarding configuration is not implemented. Do not trust arbitrary `X-Forwarded-Proto`; browser auth remains same-origin HTTPS only. Logout-after-expired-access, production proxy deployment and browser-level end-to-end validation remain outstanding.
 - Exact next task: inspect CI for the latest documentation/code commit, fix any failing job and rerun. Then implement an explicit ForwardedHeaders policy using only configured KnownProxies (no wildcard trust), add spoofed/legitimate proxy integration tests, and add logout-after-access-expiry coverage before advancing to the remaining P1 secret-provider/migration work.
+
+
+- Follow-up documentation correction: `docs/ARCHITECTURE.md` no longer says browser-cookie endpoints are prohibited; it now distinguishes implemented same-origin browser auth from the still-open production acceptance gate. Architecture doc commit: `dcc1e58f3d2b21b73d122d0b2909c4f98429a436`.
+- CI Run #575 / ID `53244840222` for code commit `ace325761a534daefd8e741994c8a382181f81f8` is active: SQLite backup job passed; backend, Windows, frontend are in progress and containers queued at last inspection. Do not treat this as green until all five jobs complete. The documentation-only follow-up commit may not trigger another run; Run #575 contains the code under test.
+- Latest documentation follow-up is commit `dcc1e58f3d2b21b73d122d0b2909c4f98429a436`; this entry is appended after that commit and will become the next main commit.
